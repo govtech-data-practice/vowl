@@ -1,0 +1,51 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+        max_recv_msg_size_mib: 32
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}
+  # vowl sends counters and histograms as delta. Prometheus stores cumulative.
+  deltatocumulative: {}
+  # Each Python process gets its own service.instance.id, which Prometheus turns
+  # into the `instance` label. Dropping it keeps one series per service, so the
+  # newest run of a service replaces the last one instead of a new series per run.
+  resource/drop_instance:
+    attributes:
+      - key: service.instance.id
+        action: delete
+
+exporters:
+  debug:
+    verbosity: detailed
+  otlphttp/prometheus:
+    endpoint: http://prometheus:9090/api/v1/otlp
+    tls:
+      insecure: true
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+    tls:
+      insecure: true
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [resource/drop_instance, deltatocumulative, batch]
+      exporters: [otlphttp/prometheus, debug]
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp/tempo, debug]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/loki, debug]

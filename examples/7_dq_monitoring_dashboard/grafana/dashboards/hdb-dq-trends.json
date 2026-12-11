@@ -1,0 +1,904 @@
+{
+  "uid": "hdb-dq-trends",
+  "title": "HDB Data Quality — Trends & Run History",
+  "schemaVersion": 39,
+  "version": 17,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "service.name",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(vowl_run_check_pass_rate_ratio, service_name)",
+          "refId": "service"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "domain",
+        "label": "domain",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(vowl_run_check_pass_rate_ratio{service_name=~\"$service\"}, vowl_domain)",
+          "refId": "domain"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "contract",
+        "label": "contract",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(vowl_run_check_pass_rate_ratio{service_name=~\"$service\", vowl_domain=~\"$domain\"}, vowl_contract_name)",
+          "refId": "contract"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "dataset",
+        "label": "dataset (CSV)",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(vowl_run_check_pass_rate_ratio{service_name=~\"$service\", vowl_domain=~\"$domain\", vowl_contract_name=~\"$contract\"}, dataset)",
+          "refId": "dataset"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "dq_dim",
+        "label": "DQ dimension",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "postgres"
+        },
+        "description": "Dimensions in the latest matching run",
+        "query": "SELECT INITCAP(dimension) AS __text, dimension AS __value\nFROM dq_dimension_metrics\nWHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)\nORDER BY dimension",
+        "definition": "SELECT INITCAP(dimension) AS __text, dimension AS __value\nFROM dq_dimension_metrics\nWHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)\nORDER BY dimension",
+        "refresh": 2,
+        "sort": 0,
+        "includeAll": true,
+        "multi": true,
+        "hide": 2,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 701,
+      "type": "gauge",
+      "title": "${dq_dim:text}",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 6,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT rule_pass_rate FROM dq_dimension_metrics WHERE dimension IN (${dq_dim:sqlstring}) AND run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d16d6d",
+                "value": null
+              },
+              {
+                "color": "#d9a54a",
+                "value": 0.8
+              },
+              {
+                "color": "#6baf7b",
+                "value": 0.9
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "orientation": "auto",
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true,
+        "sizing": "auto",
+        "minVizWidth": 150,
+        "minVizHeight": 100
+      },
+      "repeat": "dq_dim",
+      "repeatDirection": "h",
+      "maxPerRow": 4,
+      "description": "Rule pass rate for each DQ dimension in the latest run. A gauge is shown only for conformity, accuracy, completeness and consistency when the contract has checks in that dimension.\n\nThresholds: **Red** below 80% | **Amber** 80%–90% | **Green** above 90%"
+    },
+    {
+      "id": 720,
+      "type": "row",
+      "title": "Overall Trends",
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Check pass rate by contract",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT r.timestamp AS \"time\", r.rule_pass_rate AS rate, r.contract AS metric\nFROM dq_run_metrics r\nWHERE r.service IN (${service:sqlstring})\n  AND r.domain IN (${domain:sqlstring})\n  AND r.contract IN (${contract:sqlstring})\n  AND r.dataset IN (${dataset:sqlstring})\n  AND $__timeFilter(r.timestamp)\nORDER BY r.timestamp, r.run_id",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none"
+            },
+            "axisSoftMin": 0,
+            "axisSoftMax": 1,
+            "axisGridShow": true,
+            "axisCenteredZero": false,
+            "axisLabel": "",
+            "axisPlacement": "left",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          },
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Mean dataset check pass rate by domain",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 41,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "avg by (vowl_domain) (last_over_time(vowl_run_check_pass_rate_ratio{service_name=~\"$service\", vowl_domain=~\"$domain\", vowl_contract_name=~\"$contract\", dataset=~\"$dataset\"}[10m]))",
+          "legendFormat": "{{vowl_domain}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none"
+            },
+            "axisSoftMin": 0,
+            "axisSoftMax": 1,
+            "axisGridShow": true,
+            "axisCenteredZero": false,
+            "axisLabel": "",
+            "axisPlacement": "left",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          },
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Record Pass Rate Over Time",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT r.timestamp AS \"time\", r.record_pass_rate AS \"Record pass rate\"\nFROM dq_run_metrics r\nWHERE r.service IN (${service:sqlstring})\n  AND r.domain IN (${domain:sqlstring})\n  AND r.contract IN (${contract:sqlstring})\n  AND r.dataset IN (${dataset:sqlstring})\n  AND $__timeFilter(r.timestamp)\nORDER BY r.timestamp, r.run_id",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "time_series"
+        },
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT r.timestamp AS \"time\", r.record_pass_rate AS \"Approximate\"\nFROM dq_run_metrics r\nWHERE r.service IN (${service:sqlstring})\n  AND r.domain IN (${domain:sqlstring})\n  AND r.contract IN (${contract:sqlstring})\n  AND r.dataset IN (${dataset:sqlstring})\n  AND $__timeFilter(r.timestamp)\n  AND r.approximate\nORDER BY r.timestamp, r.run_id",
+          "refId": "B",
+          "rawQuery": true,
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "right"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none"
+            },
+            "axisSoftMin": 0,
+            "axisSoftMax": 1,
+            "axisGridShow": true,
+            "axisCenteredZero": false,
+            "axisLabel": "",
+            "axisPlacement": "left",
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "lineInterpolation": "linear"
+          },
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#73bf69"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "custom.drawStyle",
+                "value": "points"
+              },
+              {
+                "id": "custom.pointSize",
+                "value": 9
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "always"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d9a54a"
+                }
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "description": "Record pass rate for each validation run in time order across the selected CSVs. Amber points mark approximate record counts. See [Approximate row counts](https://github.com/govtech-data-practice/vowl/blob/main/docs/dq-metrics/understanding-metrics.md#approximate-row-counts)."
+    },
+    {
+      "id": 730,
+      "type": "row",
+      "title": "Run History",
+      "gridPos": {
+        "x": 0,
+        "y": 58,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Validation runs (Tempo, click a trace ID)",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 59,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "A",
+          "queryType": "traceql",
+          "limit": 50,
+          "query": "{ name = \"vowl.validate\" && resource.service.name =~ \"${service:regex}\" && resource.vowl.domain =~ \"${domain:regex}\" && resource.vowl.contract.name =~ \"${contract:regex}\" && resource.dataset =~ \"${dataset:regex}\" } | select(resource.vowl.contract.name, resource.dataset, span.check.count.failed, span.row.approximate, span.row.checks_not_attributable)"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "logs",
+      "title": "Failed and errored checks (Loki)",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "A",
+          "expr": "{service_name=~\"${service:regex}\"} | vowl_domain=~\"${domain:regex}\" | vowl_contract_name=~\"${contract:regex}\" | dataset=~\"${dataset:regex}\" | line_format \"[{{.status}}] {{.vowl_contract_name}} / {{.target}} / {{.check_name}}: {{__line__}}\""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "enableLogDetails": true,
+        "wrapLogMessage": true
+      }
+    },
+    {
+      "id": 600,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 78,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "### [← Back to Latest Run Dashboard](/d/hdb-dq)\nRecord-level stats, dimension breakdown, per-check analysis, and failed records detail."
+      }
+    },
+    {
+      "id": 712,
+      "type": "timeseries",
+      "title": "${dq_dim:text} over Time",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT r.timestamp AS \"time\", d.rule_pass_rate AS rate, d.dimension AS metric\nFROM dq_dimension_metrics d JOIN dq_run_metrics r USING (run_id)\nWHERE d.dimension IN (${dq_dim:sqlstring})\n  AND r.service IN (${service:sqlstring})\n  AND r.domain IN (${domain:sqlstring})\n  AND r.contract IN (${contract:sqlstring})\n  AND r.dataset IN (${dataset:sqlstring})\n  AND $__timeFilter(r.timestamp)\nORDER BY r.timestamp, r.run_id",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none"
+            },
+            "axisSoftMin": 0,
+            "axisSoftMax": 1,
+            "axisGridShow": true,
+            "axisCenteredZero": false,
+            "axisLabel": "",
+            "axisPlacement": "left",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794d1"
+          },
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "conformity"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794d1"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "accuracy"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#a77fd1"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "completeness"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#6baf7b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "consistency"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d9a54a"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "repeat": "dq_dim",
+      "repeatDirection": "h",
+      "maxPerRow": 4,
+      "description": "Rule pass rate of this DQ dimension across runs."
+    },
+    {
+      "id": 710,
+      "type": "row",
+      "title": "Data Quality Dimensions Over Time (Rule Level)",
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false
+    },
+    {
+      "id": 740,
+      "type": "row",
+      "title": "Data Quality Dimensions Over Time (Record Level)",
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false
+    },
+    {
+      "id": 741,
+      "type": "gauge",
+      "title": "${dq_dim:text}",
+      "description": "Record pass rate for each DQ dimension in the latest run. A gauge is shown only for conformity, accuracy, completeness and consistency when the contract has checks in that dimension.\n\nThresholds: **Red** below 80% | **Amber** 80%–90% | **Green** above 90%",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 6,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT record_pass_rate FROM dq_dimension_metrics WHERE dimension IN (${dq_dim:sqlstring}) AND run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d16d6d",
+                "value": null
+              },
+              {
+                "color": "#d9a54a",
+                "value": 0.8
+              },
+              {
+                "color": "#6baf7b",
+                "value": 0.9
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "orientation": "auto",
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true,
+        "sizing": "auto",
+        "minVizWidth": 150,
+        "minVizHeight": 120
+      },
+      "repeat": "dq_dim",
+      "repeatDirection": "h",
+      "maxPerRow": 4
+    },
+    {
+      "id": 742,
+      "type": "timeseries",
+      "title": "${dq_dim:text} over Time",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT r.timestamp AS \"time\", d.record_pass_rate AS rate, d.dimension AS metric\nFROM dq_dimension_metrics d JOIN dq_run_metrics r USING (run_id)\nWHERE d.dimension IN (${dq_dim:sqlstring})\n  AND r.service IN (${service:sqlstring})\n  AND r.domain IN (${domain:sqlstring})\n  AND r.contract IN (${contract:sqlstring})\n  AND r.dataset IN (${dataset:sqlstring})\n  AND $__timeFilter(r.timestamp)\nORDER BY r.timestamp, r.run_id",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794d1"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none"
+            },
+            "axisGridShow": true,
+            "axisCenteredZero": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 1,
+            "axisLabel": "",
+            "axisPlacement": "left",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "conformity"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794d1"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "accuracy"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#a77fd1"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "completeness"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#6baf7b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "consistency"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d9a54a"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "repeat": "dq_dim",
+      "repeatDirection": "h",
+      "maxPerRow": 4,
+      "description": "Record pass rate of this DQ dimension across runs."
+    }
+  ]
+}
