@@ -47,12 +47,12 @@ Open the [trends dashboard](http://localhost:3000/d/hdb-dq-trends) and set
 You can also open traces and failed-check logs there. The number after the
 underscore in each filename is the generator’s target record pass rate.
 
-| Dataset | Records | Target record pass rate |
-| --- | ---: | ---: |
-| `5k_65.csv` | 5,000 | 65% |
-| `10k_75.csv` | 10,000 | 75% |
-| `50k_85.csv` | 50,000 | 85% |
-| `200k_95.csv` | 200,000 | 95% |
+| Dataset       | Records | Target record pass rate |
+| ------------- | ------: | ----------------------: |
+| `5k_65.csv`   |   5,000 |                     65% |
+| `10k_75.csv`  |  10,000 |                     75% |
+| `50k_85.csv`  |  50,000 |                     85% |
+| `200k_95.csv` | 200,000 |                     95% |
 
 By default, the runner stores failed records in PostgreSQL and exports metrics,
 traces, and logs without sending failed-record cell values in telemetry. To include
