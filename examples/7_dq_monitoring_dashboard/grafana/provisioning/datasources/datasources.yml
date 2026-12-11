@@ -1,0 +1,37 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    url: http://prometheus:9090
+    isDefault: true
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    url: http://tempo:3200
+    jsonData:
+      tracesToLogsV2:
+        datasourceUid: loki
+        filterByTraceID: true
+  - name: Loki
+    uid: loki
+    type: loki
+    url: http://loki:3100
+    jsonData:
+      derivedFields:
+        - name: TraceID
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: tempo
+          url: "$${__value.raw}"
+  - name: PostgreSQL
+    uid: postgres
+    type: postgres
+    url: postgres:5432
+    user: grafana
+    jsonData:
+      database: dq
+      postgresVersion: 1600
+      sslmode: disable
+    secureJsonData:
+      password: grafana

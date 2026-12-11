@@ -1,0 +1,1450 @@
+{
+  "uid": "hdb-dq",
+  "title": "HDB Data Quality Metrics",
+  "schemaVersion": 39,
+  "version": 9,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "service.name",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(vowl_run_check_pass_rate_ratio, service_name)",
+          "refId": "service"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "domain",
+        "label": "domain",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(vowl_run_check_pass_rate_ratio{service_name=~\"$service\"}, vowl_domain)",
+          "refId": "domain"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "contract",
+        "label": "contract",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(vowl_run_check_pass_rate_ratio{service_name=~\"$service\", vowl_domain=~\"$domain\"}, vowl_contract_name)",
+          "refId": "contract"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "dataset",
+        "label": "dataset (CSV)",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(vowl_run_check_pass_rate_ratio{service_name=~\"$service\", vowl_domain=~\"$domain\", vowl_contract_name=~\"$contract\"}, dataset)",
+          "refId": "dataset"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": false,
+        "multi": false,
+        "current": {}
+      },
+      {
+        "name": "check",
+        "label": "Check",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "postgres"
+        },
+        "query": "SELECT DISTINCT check_name FROM dq_check_details WHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1) ORDER BY 1",
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": false,
+        "multi": false,
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "definition": "SELECT DISTINCT check_name FROM dq_check_details WHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1) ORDER BY 1"
+      },
+      {
+        "name": "dq_dim",
+        "label": "DQ dimension",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "postgres"
+        },
+        "description": "Dimensions in the latest matching run",
+        "query": "SELECT INITCAP(dimension) AS __text, dimension AS __value\nFROM dq_dimension_metrics\nWHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)\nORDER BY dimension",
+        "definition": "SELECT INITCAP(dimension) AS __text, dimension AS __value\nFROM dq_dimension_metrics\nWHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)\nORDER BY dimension",
+        "refresh": 2,
+        "sort": 0,
+        "includeAll": true,
+        "multi": true,
+        "hide": 2,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 100,
+      "type": "row",
+      "title": "Record-level Statistics",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false
+    },
+    {
+      "id": 101,
+      "type": "stat",
+      "title": "Total Records",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT total_records FROM dq_run_metrics WHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#8ea8c3",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 102,
+      "type": "stat",
+      "title": "Valid Records",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 5,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT valid_records FROM dq_run_metrics WHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#6baf7b",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 103,
+      "type": "stat",
+      "title": "Failed Records",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT failed_records FROM dq_run_metrics WHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#6baf7b",
+                "value": null
+              },
+              {
+                "color": "#d16d6d",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 104,
+      "type": "stat",
+      "title": "Residual Failed Rows",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 15,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT 0 AS residual_failed_rows",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#6baf7b",
+                "value": null
+              },
+              {
+                "color": "#d16d6d",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "description": "Failed rows that could not be traced back to source records. This example does not collect a residual row count, so the panel displays 0."
+    },
+    {
+      "id": 105,
+      "type": "stat",
+      "title": "Record Pass Rate",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT record_pass_rate FROM dq_run_metrics WHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d16d6d",
+                "value": null
+              },
+              {
+                "color": "#d9a54a",
+                "value": 0.8
+              },
+              {
+                "color": "#6baf7b",
+                "value": 0.9
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 200,
+      "type": "row",
+      "title": "Rule-level Statistics",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false
+    },
+    {
+      "id": 201,
+      "type": "stat",
+      "title": "Total Rules Executed",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT total_rules FROM dq_run_metrics WHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#8ea8c3",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 202,
+      "type": "stat",
+      "title": "Passed Checks",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 6,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT passed_rules FROM dq_run_metrics WHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#6baf7b",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 203,
+      "type": "stat",
+      "title": "Failed Checks",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT failed_rules FROM dq_run_metrics WHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#6baf7b",
+                "value": null
+              },
+              {
+                "color": "#d16d6d",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 204,
+      "type": "stat",
+      "title": "Rule Pass Rate",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 6,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT rule_pass_rate FROM dq_run_metrics WHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d16d6d",
+                "value": null
+              },
+              {
+                "color": "#d9a54a",
+                "value": 0.8
+              },
+              {
+                "color": "#6baf7b",
+                "value": 0.9
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 310,
+      "type": "row",
+      "title": "Record Pass Rate by Dimension",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false
+    },
+    {
+      "id": 304,
+      "type": "gauge",
+      "title": "${dq_dim:text}",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 6,
+        "h": 7
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT record_pass_rate FROM dq_dimension_metrics WHERE dimension IN (${dq_dim:sqlstring}) AND run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d16d6d",
+                "value": null
+              },
+              {
+                "color": "#d9a54a",
+                "value": 0.8
+              },
+              {
+                "color": "#6baf7b",
+                "value": 0.9
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "orientation": "auto",
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true,
+        "sizing": "auto",
+        "minVizWidth": 150,
+        "minVizHeight": 120
+      },
+      "description": "Record pass rate for each DQ dimension in the latest run. A gauge is shown only for conformity, accuracy, completeness and consistency when the contract has checks in that dimension.\n\nThresholds: **Red** below 80% | **Amber** 80%–90% | **Green** above 90%",
+      "repeat": "dq_dim",
+      "repeatDirection": "h",
+      "maxPerRow": 4
+    },
+    {
+      "id": 305,
+      "type": "table",
+      "title": "Record-level Dimension Summary",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT dimension AS \"Dimension\", total_records - failed_records AS \"Records Passed\",\n    total_records AS \"Total Records\", failed_records AS \"Failed Records\", record_pass_rate AS \"Record Pass Rate\",\n    approximate AS \"Approximate\"\nFROM dq_dimension_metrics WHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1) ORDER BY record_pass_rate ASC",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Dimension"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Records Passed"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total Records"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failed Records"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#6baf7b",
+                      "value": null
+                    },
+                    {
+                      "color": "#d16d6d",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Record Pass Rate"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#d16d6d",
+                      "value": null
+                    },
+                    {
+                      "color": "#d9a54a",
+                      "value": 0.8
+                    },
+                    {
+                      "color": "#6baf7b",
+                      "value": 0.9
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Record Pass Rate",
+            "desc": false
+          }
+        ]
+      }
+    },
+    {
+      "id": 311,
+      "type": "row",
+      "title": "Rule Pass Rate by Dimension",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false
+    },
+    {
+      "id": 312,
+      "type": "gauge",
+      "title": "${dq_dim:text}",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 6,
+        "h": 7
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT rule_pass_rate FROM dq_dimension_metrics WHERE dimension IN (${dq_dim:sqlstring}) AND run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1)",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d16d6d",
+                "value": null
+              },
+              {
+                "color": "#d9a54a",
+                "value": 0.8
+              },
+              {
+                "color": "#6baf7b",
+                "value": 0.9
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "orientation": "auto",
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true,
+        "sizing": "auto",
+        "minVizWidth": 150,
+        "minVizHeight": 120
+      },
+      "description": "Rule pass rate for each DQ dimension in the latest run. A gauge is shown only for conformity, accuracy, completeness and consistency when the contract has checks in that dimension.\n\nThresholds: **Red** below 80% | **Amber** 80%–90% | **Green** above 90%",
+      "repeat": "dq_dim",
+      "repeatDirection": "h",
+      "maxPerRow": 4
+    },
+    {
+      "id": 303,
+      "type": "table",
+      "title": "Dimension Summary",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT dimension AS \"Dimension\", rules_passed AS \"Rules Passed\", rules_total AS \"Total Rules\",\n    failed_records AS \"Failed Records\", rule_pass_rate AS \"Rule Pass Rate\"\nFROM dq_dimension_metrics WHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1) ORDER BY rule_pass_rate ASC",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Dimension"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rules Passed"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total Rules"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failed Records"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#6baf7b",
+                      "value": null
+                    },
+                    {
+                      "color": "#d16d6d",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rule Pass Rate"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#d16d6d",
+                      "value": null
+                    },
+                    {
+                      "color": "#d9a54a",
+                      "value": 0.8
+                    },
+                    {
+                      "color": "#6baf7b",
+                      "value": 0.9
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Rule Pass Rate",
+            "desc": false
+          }
+        ]
+      }
+    },
+    {
+      "id": 400,
+      "type": "row",
+      "title": "Quality Rules Analysis",
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false
+    },
+    {
+      "id": 410,
+      "type": "table",
+      "title": "Quality Rules Analysis",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT check_name, dimension, status AS \"Status\", failed_row_count AS \"Failed Records\"\nFROM dq_check_details WHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1) ORDER BY failed_row_count DESC NULLS LAST, check_name",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "check_name"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Check"
+              },
+              {
+                "id": "custom.width",
+                "value": 350
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "View failed records",
+                    "url": "/d/hdb-dq?var-check=${__value.text}&${service:queryparam}&${domain:queryparam}&${contract:queryparam}&${dataset:queryparam}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "dimension"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Data Quality Dimension"
+              },
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failed Records"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Failed Records"
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#6baf7b",
+                      "value": null
+                    },
+                    {
+                      "color": "#d16d6d",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Failed Records",
+            "desc": true
+          }
+        ],
+        "showHeader": true
+      }
+    },
+    {
+      "id": 402,
+      "type": "table",
+      "title": "Check Details for: $check",
+      "description": "Shows the SQL query/rule definition, expected vs actual values, and status for the selected check.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT check_name AS \"Check\", target AS \"Target\", dimension AS \"Dimension\", status AS \"Status\",\n    description AS \"Description\", query AS \"SQL Query\", expected_value AS \"Expected\", actual_value AS \"Actual\",\n    failed_row_count AS \"Failed Records\"\nFROM dq_check_details WHERE run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1) AND check_name IN (${check:sqlstring}) ORDER BY target",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": false,
+            "align": "auto",
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SQL Query"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 500
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Description"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 300
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "md"
+      }
+    },
+    {
+      "id": 401,
+      "type": "table",
+      "title": "Failed Records for: $check (up to 1000 rows)",
+      "description": "Click a check name in the tables above to view its failed records. All columns from the source data are shown.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT f.target AS \"Target\", resale.*\nFROM failed_rows f\nCROSS JOIN LATERAL jsonb_to_record(f.record) AS resale(\n    month text, town text, flat_type text, block text, street_name text,\n    storey_range text, floor_area_sqm text, flat_model text, lease_commence_date text,\n    remaining_lease text, resale_price text\n)\nWHERE f.run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.domain IN (${domain:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1) AND f.check_name IN (${check:sqlstring})\nLIMIT 1000",
+          "refId": "A",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true,
+            "align": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": true,
+          "reducer": [
+            "count"
+          ],
+          "countRows": true
+        }
+      }
+    },
+    {
+      "id": 600,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 61,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "### [View Trends & Run History →](/d/hdb-dq-trends)\nHistorical pass rate trends, validation run traces, and failed check logs across all runs."
+      }
+    }
+  ]
+}
