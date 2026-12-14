@@ -2,7 +2,9 @@
 
 This folder runs a full OpenTelemetry backend on your machine, sends it vowl
 validation runs for a small catalog of four data contracts, and shows the
-results in Grafana. Use it to answer two questions:
+results in Grafana. The stack also stores validation snapshots and failed records in
+PostgreSQL and can validate synthetic Singapore HDB resale CSVs. Use it to
+answer two questions:
 
 - **Does `result.export_otel(...)` deliver metrics, traces and logs that a
   monitoring tool can use?**
@@ -32,7 +34,9 @@ flowchart LR
     collector -->|traces| tempo
     collector -->|logs| loki
     collector -->|"metrics, traces, logs"| s3
-    hot --> grafana["Grafana<br/>vowl DQ metrics dashboard"]
+    vowl -->|validation result| postgres[(PostgreSQL)]
+    hot --> grafana["Grafana dashboards"]
+    postgres --> grafana
     s3 -->|SQL| duckdb["DuckDB<br/>query_archive.py"]
 ```
 
@@ -108,15 +112,60 @@ contracts. Then open the dashboard at
 
 Run `make help` to list every target.
 
-| Target                    | What it does                                                    |
-| ------------------------- | --------------------------------------------------------------- |
-| `make otel-up`            | Start the stack                                                 |
-| `make otel-add-vowl-runs` | Validate every catalog contract and export each run over OTLP   |
-| `make otel-logs`          | Follow the collector's output, which prints everything received |
-| `make otel-down`          | Stop the stack and keep its data                                |
-| `make otel-query-archive` | Query the S3 archive with SQL (`SQL="SELECT ..."`)              |
-| `make otel-clean`         | Stop the stack and delete the monitoring data, keep the archive |
-| `make otel-clean-all`     | Stop the stack and delete everything, including the archive     |
+## Validate the HDB datasets
+
+Run the following from this stack folder after `make otel-up`.
+
+```sh
+make hdb-generate-data
+make hdb-validate CSV=../hdb/data/5k_65.csv
+make hdb-validate CSV=../hdb/data/10k_75.csv
+make hdb-validate CSV=../hdb/data/50k_85.csv
+make hdb-validate CSV=../hdb/data/200k_95.csv
+```
+
+`make hdb-generate-data` creates four synthetic CSVs in the Git-ignored
+`../hdb/data/` directory and overwrites existing copies. Skip generation when the
+files are already available. Each run validates the full CSV against the
+[HDB resale data contract](../hdb/hdb_resale_data_contract.yaml). Run the commands
+individually to control when each run appears in the timeline, or use
+`make hdb-simulate` to generate missing files and validate all four.
+The number after the underscore is the target record pass percentage.
+
+### Open the dashboards
+
+- [vowl DQ metrics](http://localhost:3000/d/vowl-dq) shows contract pass rates
+  and OpenTelemetry metrics. Select the service `vowl-local-smoke` to see the
+  original catalog runs.
+- [Data Quality Metrics](http://localhost:3000/d/hdb-dq) shows record and rule
+  statistics, dimensions, and check details for a selected run. Select the
+  service `hdb-dq` for HDB data, then click a check to inspect up to 1,000 failed
+  records.
+- [Data Quality Trends & Run History](http://localhost:3000/d/hdb-dq-trends)
+  plots record and rule pass rates over time. Select the HDB contract and
+  **All** datasets to see the CSV runs on one timeline. Click a run ID to open
+  its exact snapshot.
+
+Both Make workflows validate once per input and use the same run ID for
+PostgreSQL and OpenTelemetry. PostgreSQL stores the failed row outputs VOWL
+returns. The 1,000-row cap applies to Grafana’s table. The HDB runner keeps
+failed-row cell values out of OpenTelemetry. The catalog runner retains its
+existing samples of up to three failed rows per check.
+
+## Make targets
+
+| Target                    | What it does                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------ |
+| `make otel-up`            | Start the stack                                                                |
+| `make otel-add-vowl-runs` | Validate every catalog contract and export each run over OTLP                  |
+| `make hdb-generate-data`  | Regenerate the four HDB CSVs                                                   |
+| `make hdb-validate`       | Validate one HDB CSV (override with `CSV=path`)                                |
+| `make hdb-simulate`       | Generate missing HDB CSVs and validate all four                                |
+| `make otel-logs`          | Follow the collector's output, which prints everything received                |
+| `make otel-down`          | Stop the stack and keep its data                                               |
+| `make otel-query-archive` | Query the S3 archive with SQL (`SQL="SELECT ..."`)                             |
+| `make otel-clean`         | Stop the stack and delete the monitoring data, keep PostgreSQL and the archive |
+| `make otel-clean-all`     | Stop the stack and delete everything, including the archive                    |
 
 ## What runs
 
@@ -127,6 +176,7 @@ Run `make help` to list every target.
 | Tempo                    | Stores traces                                                 | <http://localhost:3200>  |
 | Loki                     | Stores logs                                                   | <http://localhost:3100>  |
 | S3 archive (SeaweedFS)   | S3-compatible bucket that keeps every OTLP batch forever      | <http://localhost:8333>  |
+| PostgreSQL               | Stores run snapshots and failed records                       | `127.0.0.1:55432`        |
 | Grafana                  | Dashboard, with Prometheus, Tempo and Loki already connected  | <http://localhost:3000>  |
 
 Data is kept in Docker volumes, so it survives `make otel-down`. See
@@ -162,6 +212,7 @@ minutes and then drops the data. If the collector itself is down,
 | Tempo      | `vowl-otel_tempo-data`      | 30 days (720h)                      | `compactor.compaction.block_retention` in `tempo.yaml`  |
 | Loki       | `vowl-otel_loki-data`       | No limit set, but not meant to last | `limits_config.retention_period` in `loki.yaml`         |
 | S3 archive | `vowl-otel_s3-data`         | Forever                             | `awss3/archive` exporter in `otel-collector.yaml`       |
+| PostgreSQL | `vowl-otel_postgres-data`   | Until volume removal                | Validation snapshots, check details and failed records  |
 | Grafana    | `vowl-otel_grafana-data`    | Forever                             | Holds Grafana's own state, not DQ data                  |
 
 What removes data:

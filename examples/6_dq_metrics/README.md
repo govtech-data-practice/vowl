@@ -35,6 +35,11 @@ make otel-add-vowl-runs
 
 Then open <http://localhost:3000/d/vowl-dq>.
 
+The same stack also serves [Data Quality Metrics](http://localhost:3000/d/hdb-dq)
+and [Data Quality Trends & Run History](http://localhost:3000/d/hdb-dq-trends).
+Both work with these catalog runs or with synthetic HDB resale CSVs.
+See the [HDB walkthrough](otel_stack/README.md#validate-the-hdb-datasets).
+
 [![vowl DQ metrics dashboard](otel_stack/images/dashboard-catalog.png)](otel_stack/README.md)
 
 See the [stack's README](otel_stack/README.md) for what runs, where the data
