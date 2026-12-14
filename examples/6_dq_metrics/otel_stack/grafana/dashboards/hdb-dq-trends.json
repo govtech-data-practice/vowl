@@ -2,19 +2,12 @@
   "uid": "hdb-dq-trends",
   "title": "Data Quality Trends & Run History",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 4,
   "time": {
     "from": "now-1h",
     "to": "now"
   },
   "refresh": "30s",
-  "links": [
-    {
-      "type": "link",
-      "title": "Data Quality Metrics",
-      "url": "/d/hdb-dq?${service:queryparam}&${contract:queryparam}&${dataset:queryparam}&from=${__from}&to=${__to}"
-    }
-  ],
   "templating": {
     "list": [
       {
@@ -85,6 +78,22 @@
   },
   "panels": [
     {
+      "id": 90,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "[Data Quality Metrics](/d/hdb-dq?${service:queryparam}&${contract:queryparam}&${dataset:queryparam}&from=${__from}&to=${__to}) \u00b7 **Trends & Run History**"
+      }
+    },
+    {
       "id": 201,
       "title": "Record Pass Rate Over Time",
       "type": "timeseries",
@@ -94,7 +103,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 0,
+        "y": 2,
         "w": 24,
         "h": 9
       },
@@ -179,7 +188,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 11,
         "w": 24,
         "h": 8
       },
@@ -220,6 +229,87 @@
       }
     },
     {
+      "id": 212,
+      "type": "row",
+      "title": "Data Quality Dimensions Over Time (Record Level)",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 214,
+      "title": "${dimension:text}",
+      "type": "gauge",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT d.record_pass_rate AS \"Pass rate\" FROM dq_dimension_metrics d WHERE d.run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1) AND d.dimension IN (${dimension:sqlstring})"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"]
+        },
+        "orientation": "auto",
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "#d16d6d"
+              },
+              {
+                "value": 0.8,
+                "color": "#d9a54a"
+              },
+              {
+                "value": 0.9,
+                "color": "#6baf7b"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "description": "Record pass rate in the latest run matching the selected filters and time range.",
+      "repeat": "dimension",
+      "repeatDirection": "h",
+      "maxPerRow": 4
+    },
+    {
       "id": 210,
       "title": "${dimension:text} Record Pass Rate",
       "type": "timeseries",
@@ -229,8 +319,8 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 17,
-        "w": 8,
+        "y": 25,
+        "w": 6,
         "h": 8
       },
       "targets": [
@@ -270,7 +360,88 @@
       },
       "repeat": "dimension",
       "repeatDirection": "h",
-      "maxPerRow": 3
+      "maxPerRow": 4
+    },
+    {
+      "id": 213,
+      "type": "row",
+      "title": "Data Quality Dimensions Over Time (Rule Level)",
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 215,
+      "title": "${dimension:text}",
+      "type": "gauge",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT d.rule_pass_rate AS \"Pass rate\" FROM dq_dimension_metrics d WHERE d.run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1) AND d.dimension IN (${dimension:sqlstring})"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"]
+        },
+        "orientation": "auto",
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "#d16d6d"
+              },
+              {
+                "value": 0.8,
+                "color": "#d9a54a"
+              },
+              {
+                "value": 0.9,
+                "color": "#6baf7b"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "description": "Rule pass rate in the latest run matching the selected filters and time range.",
+      "repeat": "dimension",
+      "repeatDirection": "h",
+      "maxPerRow": 4
     },
     {
       "id": 211,
@@ -282,8 +453,8 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 25,
-        "w": 8,
+        "y": 39,
+        "w": 6,
         "h": 8
       },
       "targets": [
@@ -323,7 +494,7 @@
       },
       "repeat": "dimension",
       "repeatDirection": "h",
-      "maxPerRow": 3
+      "maxPerRow": 4
     },
     {
       "id": 220,
@@ -335,7 +506,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 47,
         "w": 24,
         "h": 10
       },
@@ -346,7 +517,7 @@
             "type": "postgres",
             "uid": "postgres"
           },
-          "rawSql": "SELECT r.timestamp AS \"Time\", r.dataset AS \"Dataset\", r.run_id AS \"Run ID\", r.total_records AS \"Total Records\", r.failed_records AS \"Failed Records\", r.record_pass_rate AS \"Record Pass Rate\", r.approximate AS \"Approximate\" FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC",
+          "rawSql": "SELECT r.timestamp AS \"Time\", r.dataset AS \"Dataset\", r.run_id AS \"Run ID\", r.total_records AS \"Total Records\", r.failed_records AS \"Failed Records\", r.record_pass_rate AS \"Record Pass Rate\" FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC",
           "rawQuery": true,
           "format": "table"
         }
@@ -397,7 +568,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 43,
+        "y": 57,
         "w": 24,
         "h": 10
       },
@@ -424,7 +595,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 53,
+        "y": 67,
         "w": 24,
         "h": 10
       },
