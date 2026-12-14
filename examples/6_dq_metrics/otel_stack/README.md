@@ -3,7 +3,7 @@
 This folder runs a full OpenTelemetry backend on your machine, sends it vowl
 validation runs for a small catalog of four data contracts, and shows the
 results in Grafana. The stack also stores validation snapshots and failed records in
-PostgreSQL and can validate synthetic Singapore HDB resale CSVs. Use it to
+PostgreSQL and can validate synthetic Singapore HDB resale flat prices data. Use it to
 answer two questions:
 
 - **Does `result.export_otel(...)` deliver metrics, traces and logs that a
@@ -112,55 +112,15 @@ contracts. Then open the dashboard at
 
 Run `make help` to list every target.
 
-## Validate the HDB datasets
-
-Run the following from this stack folder after `make otel-up`.
-
-```sh
-make hdb-generate-data
-make hdb-validate CSV=../hdb_resale/data/5k_65.csv
-make hdb-validate CSV=../hdb_resale/data/10k_75.csv
-make hdb-validate CSV=../hdb_resale/data/50k_85.csv
-make hdb-validate CSV=../hdb_resale/data/200k_95.csv
-```
-
-`make hdb-generate-data` creates four synthetic CSVs in the Git-ignored
-`../hdb_resale/data/` directory and overwrites existing copies. Skip generation when the
-files are already available. Each run validates the full CSV against the
-[HDB resale data contract](../hdb_resale/hdb_resale_data_contract.yaml). Run the commands
-individually to control when each run appears in the timeline, or use
-`make hdb-simulate` to generate missing files and validate all four.
-The number after the underscore is the target record pass percentage.
-
-### Open the dashboards
-
-- [vowl DQ metrics](http://localhost:3000/d/vowl-dq) shows contract pass rates
-  and OpenTelemetry metrics. Select the service `vowl-local-smoke` to see the
-  original catalog runs.
-- [Data Quality Metrics](http://localhost:3000/d/hdb-dq) shows record and rule
-  statistics, dimensions, and check details for a selected run. Select the
-  service `hdb-dq` for HDB data, then click a check to inspect up to 1,000 failed
-  records.
-- [Data Quality Trends & Run History](http://localhost:3000/d/hdb-dq-trends)
-  plots record and rule pass rates over time. Select the HDB contract and
-  **All** datasets to see the CSV runs on one timeline. Click a run ID to open
-  its exact snapshot.
-
-Both Make workflows validate once per input and use the same run ID for
-PostgreSQL and OpenTelemetry. PostgreSQL stores the failed row outputs VOWL
-returns. The 1,000-row cap applies to Grafana’s table. The HDB runner keeps
-failed-row cell values out of OpenTelemetry. The catalog runner retains its
-existing samples of up to three failed rows per check.
-
 ## Make targets
 
 | Target                    | What it does                                                                   |
 | ------------------------- | ------------------------------------------------------------------------------ |
 | `make otel-up`            | Start the stack                                                                |
 | `make otel-add-vowl-runs` | Validate every catalog contract and export each run over OTLP                  |
-| `make hdb-generate-data`  | Regenerate the four HDB CSVs                                                   |
-| `make hdb-validate`       | Validate one HDB CSV (override with `CSV=path`)                                |
-| `make hdb-simulate`       | Generate missing HDB CSVs and validate all four                                |
+| `make hdb-generate-data`  | Regenerate the four HDB resale flat prices CSVs                                |
+| `make hdb-validate`       | Validate one HDB resale flat prices CSV (override with `CSV=path`)             |
+| `make hdb-simulate`       | Generate missing HDB resale flat prices CSVs and validate all four             |
 | `make otel-logs`          | Follow the collector's output, which prints everything received                |
 | `make otel-down`          | Stop the stack and keep its data                                               |
 | `make otel-query-archive` | Query the S3 archive with SQL (`SQL="SELECT ..."`)                             |
@@ -523,3 +483,127 @@ The dashboard is the JSON file
 it, edit the dashboard in Grafana, then use **Export > Export as JSON** and
 save the result over that file. You can also edit the file directly. Grafana
 reloads it within a few seconds.
+
+## Example: HDB Resale Flat Prices Data Quality Monitoring
+
+From the repository root, start the shared stack with Docker running.
+
+```sh
+cd examples/6_dq_metrics/otel_stack
+make otel-up
+```
+
+Run `make hdb-generate-data` if you need to create the CSVs. It writes four
+synthetic datasets to the Git-ignored `../hdb_resale/data/` directory and overwrites
+existing copies. Keep running the commands below from `otel_stack`.
+
+### Validate one CSV at a time
+
+```sh
+make hdb-validate CSV=../hdb_resale/data/5k_65.csv
+make hdb-validate CSV=../hdb_resale/data/10k_75.csv
+make hdb-validate CSV=../hdb_resale/data/50k_85.csv
+make hdb-validate CSV=../hdb_resale/data/200k_95.csv
+```
+
+Each command validates the entire CSV against the same contract and creates a
+separate run with its own timestamp and run ID. `make hdb-validate` alone uses
+`5k_65.csv`. [HDB resale flat prices data contract](../hdb_resale/hdb_resale_data_contract.yaml)
+
+The filenames encode the dataset size and the target **record** pass rate.
+`5k_65.csv` contains 5,000 synthetic records and targets a 65% record pass rate.
+`10k_75.csv` contains 10,000 records and targets a 75% record pass rate. The
+generator adds deliberate rule violations to the remaining records.
+
+| CSV           | Synthetic records | Target record pass rate |
+| ------------- | ----------------: | ----------------------: |
+| `5k_65.csv`   |             5,000 |                     65% |
+| `10k_75.csv`  |            10,000 |                     75% |
+| `50k_85.csv`  |            50,000 |                     85% |
+| `200k_95.csv` |           200,000 |                     95% |
+
+### Validate all four CSVs in sequence
+
+```sh
+make hdb-simulate HDB_ARGS="--sleep 10"
+```
+
+`make hdb-simulate` creates missing CSVs, preserves existing ones, and validates
+all four in order. The optional `--sleep 10` spaces the runs ten seconds apart.
+
+Use `make otel-down` to stop the stack and keep the results. To start with a
+fresh history, run `make otel-clean-all` followed by `make otel-up`.
+**`otel-clean-all` deletes the PostgreSQL history, telemetry, Grafana state, and
+S3 archive.** The input CSVs stay in `../hdb_resale/data/`.
+
+### Data Quality Metrics
+
+Select **Service** `hdb-dq`, **Contract** `HDB Resale Flat Prices`, and a
+dataset. The validation-run filter lets you open the latest matching run or
+choose a specific run. The overview shows record and rule statistics and
+half-donut gauges for accuracy, completeness, conformity, and uniqueness.
+[Open Data Quality Metrics](http://localhost:3000/d/hdb-dq)
+
+![Data Quality Metrics showing record and rule statistics and dimension gauges for the 5,000-row HDB resale flat prices run](images/hdb-metrics-overview.png)
+
+_Data Quality Metrics for the 5,000-record HDB resale flat prices dataset (`5k_65.csv`)._
+
+Click a check in **Quality Rules Analysis** to open its details and browse up
+to 1,000 failed records. The records table displays source columns such as
+`month`, `town`, and `resale_price`. The 1,000-row limit applies to the table.
+
+![Quality Rules Analysis for HDB resale flat prices and the Month check drill-down showing failed records in source columns](images/hdb-metrics-failed-records.png)
+
+_The **Month** check in `5k_65.csv` reported 1,750 failed records. The table displays up to 1,000 of them._
+
+### Data Quality Trends & Run History
+
+Select **Service** `hdb-dq`, **Contract** `HDB Resale Flat Prices`, and
+**Dataset** `All`. The four runs appear on one record pass rate line. The
+dimension gauges show the latest run in the selected range, and the charts
+below them show the corresponding history. Widen the time range if earlier
+runs fall outside it. [Open Trends & Run History](http://localhost:3000/d/hdb-dq-trends)
+
+![HDB resale flat prices trends showing record pass rates of 65, 75, 85, and 95 percent with record-level and rule-level dimension gauges](images/hdb-trends-overview.png)
+
+_Record pass rates rise from 65% to 95% across the four HDB resale flat prices datasets. The gauges show the latest matching run._
+
+Click a **Run ID** in **Run History** to open that run's snapshot in Data
+Quality Metrics. The Tempo and Loki panels below the history show validation
+traces and failed-check logs for the selected range.
+
+![HDB resale flat prices Run History table with four validation runs, record counts, pass rates, and links to each run](images/hdb-trends-run-history.png)
+
+_Run History lists the four HDB resale flat prices validations newest first. Each run ID links to that run's details._
+
+### HDB Resale Flat Prices Data Quality Monitoring Architecture
+
+1. `hdb_runs()` loads the HDB resale flat prices data contract and reads each
+   CSV in full. `run_validation()` loads the data into DuckDB, calls
+   `validate_data()` once per CSV, and calls `result.save()` to write local
+   artifacts, including annotated tables and data quality metrics.
+2. `write_run()` uses that result to write the run summary, dimension metrics,
+   check details, and reported failed records to PostgreSQL in one transaction.
+   Grafana queries PostgreSQL for the run timeline and failed-record drill-down.
+3. `result.export_otel()` sends metrics, traces, and logs from the same result.
+   Traces and logs carry the same run ID used in PostgreSQL. The OpenTelemetry
+   Collector routes metrics to Prometheus, traces to Tempo, and logs to Loki,
+   and copies all three signals to the S3-compatible archive.
+
+[Validation runner](send_sample_runs.py) · [PostgreSQL writer](postgres_results.py)
+
+![HDB Resale Flat Prices Data Quality Monitoring Architecture. The CSV and contract flow through DuckDB into PostgreSQL and the OpenTelemetry Collector. Grafana reads the stored results and telemetry.](images/hdb-validation-architecture.png)
+
+_The same HDB resale flat prices validation result powers the PostgreSQL drill-down and the OpenTelemetry panels in Grafana._
+
+| PostgreSQL table       | What it stores                                                      |
+| ---------------------- | ------------------------------------------------------------------- |
+| `dq_run_metrics`       | Run ID, timestamp, dataset, contract, record counts, and pass rates |
+| `dq_dimension_metrics` | Record and rule totals and pass rates for each dimension            |
+| `dq_check_details`     | Check identity, status, SQL, expected and actual values, and counts |
+| `failed_rows`          | Reported failed records as JSONB, linked to a run and check         |
+
+HDB resale flat prices validation sends record counts and check details through
+OpenTelemetry. `max_failed_rows_sample=0` keeps failed-record samples out of
+those signals. The failed-record values that VOWL returns are stored in
+PostgreSQL. [PostgreSQL schema](postgres/init.sql)
