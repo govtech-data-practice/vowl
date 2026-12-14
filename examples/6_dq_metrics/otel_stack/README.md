@@ -15,6 +15,38 @@ Nothing here is needed to use vowl. It is a test bench for the OTel exporter.
 To see what `export_otel` sends without running a backend, start with the
 [DQ Metrics notebook](../dq_metrics.ipynb) one folder up.
 
+## Contents
+
+- [What happens](#what-happens)
+  - [The catalog](#the-catalog)
+- [What you need](#what-you-need)
+- [Quick start](#quick-start)
+- [Make targets](#make-targets)
+- [What runs](#what-runs)
+- [Where the data is kept](#where-the-data-is-kept)
+  - [Query the archive with SQL](#query-the-archive-with-sql)
+  - [Use a real bucket](#use-a-real-bucket)
+- [Read the dashboard](#read-the-dashboard)
+  - [Filters](#filters)
+  - [Catalog view](#catalog-view)
+  - [Exact or approximate row numbers](#exact-or-approximate-row-numbers)
+  - [Trends](#trends)
+  - [Drill down into schemas and dimensions](#drill-down-into-schemas-and-dimensions)
+  - [Per check tables](#per-check-tables)
+  - [Traces and logs](#traces-and-logs)
+- [Read a trace](#read-a-trace)
+- [Read a log record](#read-a-log-record)
+- [Send your own runs](#send-your-own-runs)
+- [Example: HDB Resale Flat Prices Data Quality Monitoring](#example-hdb-resale-flat-prices-data-quality-monitoring)
+  - [Validate one CSV at a time](#validate-one-csv-at-a-time)
+  - [Validate all four CSVs in sequence](#validate-all-four-csvs-in-sequence)
+  - [Data Quality Metrics](#data-quality-metrics)
+  - [Data Quality Trends & Run History](#data-quality-trends--run-history)
+  - [HDB Resale Flat Prices Data Quality Monitoring Architecture](#hdb-resale-flat-prices-data-quality-monitoring-architecture)
+- [Troubleshooting](#troubleshooting)
+- [Known limitation: check counts do not add up across runs](#known-limitation-check-counts-do-not-add-up-across-runs)
+- [Change the dashboard](#change-the-dashboard)
+
 ![vowl DQ metrics dashboard](images/dashboard-overview.png)
 
 ## What happens
@@ -457,33 +489,6 @@ In Prometheus the metric names use underscores and carry a unit suffix. For
 example `vowl.schema.row.pass_rate` becomes `vowl_schema_row_pass_rate_ratio`
 and `vowl.run.check.count` becomes `vowl_run_check_count_total`.
 
-## Troubleshooting
-
-- **Nothing shows up.** Run `make otel-logs` while you send a run. The
-  collector prints every metric, span and log record it receives. If it prints
-  nothing, vowl did not reach it: check the endpoint and protocol.
-- **Metrics show but traces or logs do not.** Check the collector output for
-  export errors to Tempo or Loki.
-- **The dashboard is empty but data arrived.** Widen the time range. The
-  dashboard shows the last hour by default.
-
-## Known limitation: check counts do not add up across runs
-
-Each call to `export_otel` without your own provider starts a new stream of
-data in the collector, so the collector cannot add one run's counts to the
-last one's. In Prometheus, `vowl_*_check_count_total` holds the latest run's
-counts, and `increase(...)` over several runs returns 0. The dashboard reads
-the counts as "checks in the latest run" for this reason. The row counts and
-pass rates are gauges and are not affected.
-
-## Change the dashboard
-
-The dashboard is the JSON file
-[`grafana/dashboards/vowl-dq.json`](grafana/dashboards/vowl-dq.json). To change
-it, edit the dashboard in Grafana, then use **Export > Export as JSON** and
-save the result over that file. You can also edit the file directly. Grafana
-reloads it within a few seconds.
-
 ## Example: HDB Resale Flat Prices Data Quality Monitoring
 
 From the repository root, start the shared stack with Docker running.
@@ -607,3 +612,30 @@ HDB resale flat prices validation sends record counts and check details through
 OpenTelemetry. `max_failed_rows_sample=0` keeps failed-record samples out of
 those signals. The failed-record values that VOWL returns are stored in
 PostgreSQL. [PostgreSQL schema](postgres/init.sql)
+
+## Troubleshooting
+
+- **Nothing shows up.** Run `make otel-logs` while you send a run. The
+  collector prints every metric, span and log record it receives. If it prints
+  nothing, vowl did not reach it: check the endpoint and protocol.
+- **Metrics show but traces or logs do not.** Check the collector output for
+  export errors to Tempo or Loki.
+- **The dashboard is empty but data arrived.** Widen the time range. The
+  dashboard shows the last hour by default.
+
+## Known limitation: check counts do not add up across runs
+
+Each call to `export_otel` without your own provider starts a new stream of
+data in the collector, so the collector cannot add one run's counts to the
+last one's. In Prometheus, `vowl_*_check_count_total` holds the latest run's
+counts, and `increase(...)` over several runs returns 0. The dashboard reads
+the counts as "checks in the latest run" for this reason. The row counts and
+pass rates are gauges and are not affected.
+
+## Change the dashboard
+
+The dashboard is the JSON file
+[`grafana/dashboards/vowl-dq.json`](grafana/dashboards/vowl-dq.json). To change
+it, edit the dashboard in Grafana, then use **Export > Export as JSON** and
+save the result over that file. You can also edit the file directly. Grafana
+reloads it within a few seconds.
