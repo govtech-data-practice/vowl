@@ -8,7 +8,7 @@ UV ?= uv
 COMPOSE := docker compose -f docker-compose.yml
 ARGS ?= --runs 5
 PYTHON = $(UV) run --no-dev --extra otel --with sqlalchemy --with psycopg2-binary python
-HDB_DIR := ../hdb
+HDB_DIR := ../hdb_resale
 CSV ?= $(HDB_DIR)/data/5k_65.csv
 HDB_CSVS := $(addprefix $(HDB_DIR)/data/,5k_65.csv 10k_75.csv 50k_85.csv 200k_95.csv)
 HDB_ARGS ?=
@@ -17,9 +17,9 @@ help:
 	@echo "Available targets:"
 	@echo "  otel-up             Start the stack (collector, Prometheus, Tempo, Loki, S3 archive, PostgreSQL, Grafana)"
 	@echo "  otel-add-vowl-runs  Send sample validation runs to the stack (ARGS=\"--runs 10\")"
-	@echo "  hdb-generate-data   Regenerate the four synthetic HDB CSVs"
-	@echo "  hdb-validate        Validate one HDB CSV (override with CSV=path)"
-	@echo "  hdb-simulate        Generate missing HDB CSVs and validate all four"
+	@echo "  hdb-generate-data   Regenerate the four synthetic HDB resale flat prices CSVs"
+	@echo "  hdb-validate        Validate one HDB resale flat prices CSV (override with CSV=path)"
+	@echo "  hdb-simulate        Generate missing HDB resale flat prices CSVs and validate all four"
 	@echo "  otel-logs           Follow what the collector receives"
 	@echo "  otel-down           Stop the stack, keeping its data"
 	@echo "  otel-clean          Stop the stack and delete Prometheus, Tempo, Loki and Grafana data (keeps PostgreSQL and S3)"

@@ -27,7 +27,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 TESTS = REPO_ROOT / "tests"
 REL = TESTS / "relationships"
 
-HDB_CONTRACT = Path(__file__).resolve().parents[1] / "hdb" / "hdb_resale_data_contract.yaml"
+HDB_CONTRACT = Path(__file__).resolve().parents[1] / "hdb_resale" / "hdb_resale_data_contract.yaml"
 
 ENDPOINTS = {"grpc": "http://localhost:4317", "http/protobuf": "http://localhost:4318"}
 

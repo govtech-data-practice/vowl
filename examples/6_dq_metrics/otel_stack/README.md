@@ -118,16 +118,16 @@ Run the following from this stack folder after `make otel-up`.
 
 ```sh
 make hdb-generate-data
-make hdb-validate CSV=../hdb/data/5k_65.csv
-make hdb-validate CSV=../hdb/data/10k_75.csv
-make hdb-validate CSV=../hdb/data/50k_85.csv
-make hdb-validate CSV=../hdb/data/200k_95.csv
+make hdb-validate CSV=../hdb_resale/data/5k_65.csv
+make hdb-validate CSV=../hdb_resale/data/10k_75.csv
+make hdb-validate CSV=../hdb_resale/data/50k_85.csv
+make hdb-validate CSV=../hdb_resale/data/200k_95.csv
 ```
 
 `make hdb-generate-data` creates four synthetic CSVs in the Git-ignored
-`../hdb/data/` directory and overwrites existing copies. Skip generation when the
+`../hdb_resale/data/` directory and overwrites existing copies. Skip generation when the
 files are already available. Each run validates the full CSV against the
-[HDB resale data contract](../hdb/hdb_resale_data_contract.yaml). Run the commands
+[HDB resale data contract](../hdb_resale/hdb_resale_data_contract.yaml). Run the commands
 individually to control when each run appears in the timeline, or use
 `make hdb-simulate` to generate missing files and validate all four.
 The number after the underscore is the target record pass percentage.
