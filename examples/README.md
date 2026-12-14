@@ -31,12 +31,6 @@ keeps the annotated tables and residues as CSV and the run `*_summary.json`.
 OpenTelemetry signal (`metrics.json`, `traces.json`, `logs.json`), so you can see
 every exported shape without running anything.
 
-## HDB monitoring dashboard
-
-[Example 7](7_dq_monitoring_dashboard/README.md) validates synthetic HDB resale
-datasets and shows run history, per-check details, and failed records in Grafana.
-It uses Docker and adds PostgreSQL for inspecting individual failed records.
-
 ## Other files
 
 | File             | Description                                               |
