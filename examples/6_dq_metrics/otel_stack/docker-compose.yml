@@ -79,6 +79,22 @@ services:
         condition: service_healthy
     restart: "no"
 
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: vowl
+      POSTGRES_PASSWORD: vowl
+      POSTGRES_DB: dq
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-dq.sql:ro
+    ports:
+      - "127.0.0.1:55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U vowl -d dq"]
+      interval: 5s
+      retries: 10
+
   grafana:
     image: grafana/grafana:12.1.0
     environment:
@@ -91,7 +107,11 @@ services:
       - grafana-data:/var/lib/grafana
     ports:
       - "3000:3000"
-    depends_on: [prometheus, tempo, loki]
+    depends_on:
+      prometheus: {condition: service_started}
+      tempo: {condition: service_started}
+      loki: {condition: service_started}
+      postgres: {condition: service_healthy}
 
 volumes:
   prometheus-data:
@@ -99,3 +119,4 @@ volumes:
   loki-data:
   grafana-data:
   s3-data:
+  postgres-data:
