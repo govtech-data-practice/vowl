@@ -24,3 +24,14 @@ datasources:
           matcherRegex: trace_id
           datasourceUid: tempo
           url: "$${__value.raw}"
+  - name: PostgreSQL
+    uid: postgres
+    type: postgres
+    url: postgres:5432
+    user: vowl
+    jsonData:
+      database: dq
+      postgresVersion: 1600
+      sslmode: disable
+    secureJsonData:
+      password: vowl

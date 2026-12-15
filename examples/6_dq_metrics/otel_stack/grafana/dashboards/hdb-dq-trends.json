@@ -1,0 +1,619 @@
+{
+  "uid": "hdb-dq-trends",
+  "title": "Data Quality Trends & Run History",
+  "schemaVersion": 39,
+  "version": 4,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "Service",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "postgres"
+        },
+        "query": "SELECT DISTINCT service FROM dq_run_metrics ORDER BY service",
+        "definition": "SELECT DISTINCT service FROM dq_run_metrics ORDER BY service",
+        "refresh": 2,
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "contract",
+        "label": "Contract",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "postgres"
+        },
+        "query": "SELECT DISTINCT contract FROM dq_run_metrics WHERE service IN (${service:sqlstring}) ORDER BY contract",
+        "definition": "SELECT DISTINCT contract FROM dq_run_metrics WHERE service IN (${service:sqlstring}) ORDER BY contract",
+        "refresh": 2,
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "dataset",
+        "label": "Dataset",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "postgres"
+        },
+        "query": "SELECT DISTINCT dataset FROM dq_run_metrics WHERE service IN (${service:sqlstring}) AND contract IN (${contract:sqlstring}) ORDER BY dataset",
+        "definition": "SELECT DISTINCT dataset FROM dq_run_metrics WHERE service IN (${service:sqlstring}) AND contract IN (${contract:sqlstring}) ORDER BY dataset",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "dimension",
+        "label": "Dimension",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "postgres"
+        },
+        "query": "SELECT DISTINCT INITCAP(d.dimension) AS __text, d.dimension AS __value FROM dq_dimension_metrics d JOIN dq_run_metrics r USING (run_id) WHERE r.service IN (${service:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY __text",
+        "definition": "SELECT DISTINCT INITCAP(d.dimension) AS __text, d.dimension AS __value FROM dq_dimension_metrics d JOIN dq_run_metrics r USING (run_id) WHERE r.service IN (${service:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY __text",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 90,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "[Data Quality Metrics](/d/hdb-dq?${service:queryparam}&${contract:queryparam}&${dataset:queryparam}&from=${__from}&to=${__to}) \u00b7 **Trends & Run History**"
+      }
+    },
+    {
+      "id": 201,
+      "title": "Record Pass Rate Over Time",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 2,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT r.timestamp AS \"time\", r.record_pass_rate AS \"Record pass rate\" FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp, r.run_id",
+          "rawQuery": true,
+          "format": "time_series"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT r.timestamp AS \"time\", r.record_pass_rate AS \"Approximate\" FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) AND r.approximate ORDER BY r.timestamp, r.run_id",
+          "rawQuery": true,
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "showPoints": "always",
+            "pointSize": 5,
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 1
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "custom.drawStyle",
+                "value": "points"
+              },
+              {
+                "id": "custom.pointSize",
+                "value": 9
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "description": "One point per validation run. Orange points mark approximate record counts."
+    },
+    {
+      "id": 202,
+      "title": "Rule Pass Rate Over Time",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT r.timestamp AS \"time\", r.rule_pass_rate AS \"Rule pass rate\" FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp, r.run_id",
+          "rawQuery": true,
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "showPoints": "always",
+            "pointSize": 5,
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 1
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 212,
+      "type": "row",
+      "title": "Data Quality Dimensions Over Time (Record Level)",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 214,
+      "title": "${dimension:text}",
+      "type": "gauge",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT d.record_pass_rate AS \"Pass rate\" FROM dq_dimension_metrics d WHERE d.run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1) AND d.dimension IN (${dimension:sqlstring})"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"]
+        },
+        "orientation": "auto",
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "#d16d6d"
+              },
+              {
+                "value": 0.8,
+                "color": "#d9a54a"
+              },
+              {
+                "value": 0.9,
+                "color": "#6baf7b"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "description": "Record pass rate in the latest run matching the selected filters and time range.",
+      "repeat": "dimension",
+      "repeatDirection": "h",
+      "maxPerRow": 4
+    },
+    {
+      "id": 210,
+      "title": "${dimension:text} Record Pass Rate",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT r.timestamp AS \"time\", d.record_pass_rate AS rate, d.dimension AS metric FROM dq_dimension_metrics d JOIN dq_run_metrics r USING (run_id) WHERE r.service IN (${service:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) AND d.dimension IN (${dimension:sqlstring}) ORDER BY r.timestamp, r.run_id",
+          "rawQuery": true,
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "showPoints": "always",
+            "pointSize": 5,
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 1
+          }
+        },
+        "overrides": []
+      },
+      "repeat": "dimension",
+      "repeatDirection": "h",
+      "maxPerRow": 4
+    },
+    {
+      "id": 213,
+      "type": "row",
+      "title": "Data Quality Dimensions Over Time (Rule Level)",
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 215,
+      "title": "${dimension:text}",
+      "type": "gauge",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT d.rule_pass_rate AS \"Pass rate\" FROM dq_dimension_metrics d WHERE d.run_id = (SELECT r.run_id FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC LIMIT 1) AND d.dimension IN (${dimension:sqlstring})"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"]
+        },
+        "orientation": "auto",
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "#d16d6d"
+              },
+              {
+                "value": 0.8,
+                "color": "#d9a54a"
+              },
+              {
+                "value": 0.9,
+                "color": "#6baf7b"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "description": "Rule pass rate in the latest run matching the selected filters and time range.",
+      "repeat": "dimension",
+      "repeatDirection": "h",
+      "maxPerRow": 4
+    },
+    {
+      "id": 211,
+      "title": "${dimension:text} Rule Pass Rate",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT r.timestamp AS \"time\", d.rule_pass_rate AS rate, d.dimension AS metric FROM dq_dimension_metrics d JOIN dq_run_metrics r USING (run_id) WHERE r.service IN (${service:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) AND d.dimension IN (${dimension:sqlstring}) ORDER BY r.timestamp, r.run_id",
+          "rawQuery": true,
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "showPoints": "always",
+            "pointSize": 5,
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "axisSoftMax": 1
+          }
+        },
+        "overrides": []
+      },
+      "repeat": "dimension",
+      "repeatDirection": "h",
+      "maxPerRow": 4
+    },
+    {
+      "id": 220,
+      "title": "Run History",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "rawSql": "SELECT r.timestamp AS \"Time\", r.dataset AS \"Dataset\", r.run_id AS \"Run ID\", r.total_records AS \"Total Records\", r.failed_records AS \"Failed Records\", r.record_pass_rate AS \"Record Pass Rate\" FROM dq_run_metrics r WHERE r.service IN (${service:sqlstring}) AND r.contract IN (${contract:sqlstring}) AND r.dataset IN (${dataset:sqlstring}) AND $__timeFilter(r.timestamp) ORDER BY r.timestamp DESC, r.run_id DESC",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "options": {},
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Run ID"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "View run details",
+                    "url": "/d/hdb-dq?${service:queryparam}&${contract:queryparam}&${dataset:queryparam}&from=${__from}&to=${__to}&var-run=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Record Pass Rate"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Validation runs (Tempo, click a trace ID)",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 57,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "A",
+          "queryType": "traceql",
+          "limit": 50,
+          "query": "{ name = \"vowl.validate\" && resource.service.name =~ \"${service:regex}\" && resource.vowl.contract.name =~ \"${contract:regex}\" && resource.dataset =~ \"${dataset:regex}\" } | select(resource.vowl.contract.name, resource.dataset, span.check.count.failed, span.row.approximate, span.row.checks_not_attributable)"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "logs",
+      "title": "Failed and errored checks (Loki)",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 67,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "A",
+          "expr": "{service_name=~\"${service:regex}\"} | vowl_contract_name=~\"${contract:regex}\" | dataset=~\"${dataset:regex}\" | line_format \"[{{.status}}] {{.vowl_contract_name}} / {{.target}} / {{.check_name}}: {{__line__}}\""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "enableLogDetails": true,
+        "wrapLogMessage": true
+      }
+    }
+  ]
+}
