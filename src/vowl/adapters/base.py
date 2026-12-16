@@ -72,12 +72,13 @@ class BaseAdapter(ABC):  # noqa: B024
         """
         executor_class: type[BaseExecutor] | None = self._executors.get(engine)
         if executor_class is None:
-            available = ", ".join(sorted(self._executors.keys())) or "none"
-            raise NotImplementedError(
-                f"{type(self).__name__} has no executor registered for engine '{engine}'. "
-                f"Available engines: {available}"
-            )
+            raise NotImplementedError(self._no_executor_message(engine))
         return executor_class(self)
+
+    def _no_executor_message(self, engine: str) -> str:
+        """Return the unsupported-engine message for *engine*."""
+        available = ", ".join(sorted(self._executors.keys())) or "none"
+        return f"{type(self).__name__} has no executor registered for engine '{engine}'. Available engines: {available}"
 
     def get_total_rows(self, schema_name: str, max_rows: int = -1) -> int:
         """Get total row count for a table. Subclasses should override."""
@@ -176,15 +177,15 @@ class BaseAdapter(ABC):  # noqa: B024
             ValueError: If a check type has no registered executor.
         """
         # Group check references by type
+        from vowl.contracts.check_reference_custom import CustomCheckReference
+        from vowl.contracts.check_reference_unsupported import UnsupportedCheckReference
+        from vowl.executors.base import CheckResult, SQLExecutor
+
         all_results: list[CheckResult] = []
         refs_by_type: dict[str, list[CheckReference]] = defaultdict(list)
         for check_ref in check_refs:
             # Unsupported refs produce ERROR results immediately
-            from vowl.contracts.check_reference_unsupported import UnsupportedCheckReference
-
             if isinstance(check_ref, UnsupportedCheckReference):
-                from vowl.executors.base import CheckResult
-
                 all_results.append(
                     CheckResult(
                         check_name=check_ref.get_check_name(),
@@ -196,6 +197,25 @@ class BaseAdapter(ABC):  # noqa: B024
                 )
                 continue
             engine = check_ref.get_execution_engine()
+            executor_class = self._executors.get(engine)
+            if (
+                isinstance(check_ref, CustomCheckReference)
+                and executor_class is not None
+                and issubclass(executor_class, SQLExecutor)
+            ):
+                # A custom check's engine name can collide with a SQL executor
+                # key (for example "sql"). SQL executors only run SQL check
+                # references, so report the engine as unsupported.
+                all_results.append(
+                    CheckResult(
+                        check_name=check_ref.get_check_name(),
+                        status="ERROR",
+                        details=self._no_executor_message(engine),
+                        execution_time_ms=0,
+                        metadata=safe_result_metadata(check_ref),
+                    )
+                )
+                continue
             refs_by_type[engine].append(check_ref)
 
         # Process each engine
@@ -207,8 +227,6 @@ class BaseAdapter(ABC):  # noqa: B024
                 all_results.extend(results)
             except NotImplementedError as e:
                 # Return error results for unsupported check types
-                from vowl.executors.base import CheckResult
-
                 all_results.extend(
                     [
                         CheckResult(
