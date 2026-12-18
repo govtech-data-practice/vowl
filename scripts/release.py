@@ -1,16 +1,15 @@
-"""Work out vowl's nightly patch release.
+"""Work out vowl's next release.
 
 Standard library only. Run with ``python -I scripts/release.py <command>``.
 
 Commands:
-  next      Decide what tonight's release is, as JSON. Used by nightly-release.yml.
-  notes     Print the GitHub Release body for a tag. Used by ci.yml.
+  next      Decide the next release, as JSON, and write its notes. Used by nightly-release.yml.
   pr        Print what a pull request would do, for its job summary.
-  preview   ``next`` as readable text, for local use (``make release-preview``).
+  preview   ``next`` as readable text, offline, for local use (``make release-preview``).
 
 The decision logic is in pure functions that take plain data, so the tests need
-no git repository or network. Only the ``main`` function and the ``_git`` and
-``_gh`` helpers talk to git and the GitHub CLI.
+no git repository or network. Only ``main`` and the ``_git`` and ``_gh``
+helpers talk to git and the GitHub CLI.
 
 See the Release Workflow section of CONTRIBUTING.md for the rules.
 """
@@ -31,24 +30,30 @@ from pathlib import Path
 PACKAGE_PREFIXES = ("src/",)
 PACKAGE_FILES = ("MANIFEST.in",)
 PYPROJECT = "pyproject.toml"
+CHANGELOG = "CHANGELOG.md"
 # The pyproject.toml tables that end up in the published package.
 SHIPPED_TABLES = ("project", "build-system")
 
 HOLD_LABEL = "hold-release"
-# Nightly releases start at 0.1.0. Anything lower means v0.1.0 isn't tagged yet.
-MIN_VERSION = (0, 1, 0)
+# Patch releases start at 0.1.1. A lower patch means 0.1.0 hasn't been released yet.
+MIN_PATCH = (0, 1, 1)
 TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 # Used to find a commit's PR when the GitHub API isn't available (``preview``).
 SUBJECT_PR_RE = re.compile(r"\(#(\d+)\)\s*$|^Merge pull request #(\d+) ")
 
+PATCH = "patch"
+MINOR = "minor"
+# The environment with required reviewers. Held batches and minors wait there.
+APPROVAL_ENVIRONMENT = "release-approval"
+
 
 class ReleaseError(Exception):
-    """A state the nightly run must not release from."""
+    """A state the release run must not release from."""
 
 
 @dataclass
 class Commit:
-    """One first-parent commit on main between the last tag and the release commit."""
+    """One first-parent commit on main between the last release and the release commit."""
 
     sha: str
     subject: str
@@ -82,18 +87,42 @@ def parse_tag(tag: str) -> tuple[int, int, int]:
     return tuple(int(part) for part in match.groups())  # type: ignore[return-value]
 
 
-def next_patch(latest_tag: str, existing_tags: set[str]) -> str:
-    """The tag after ``latest_tag``. Always a patch, never a minor or major."""
+def _tag(version: tuple[int, int, int]) -> str:
+    return "v{}.{}.{}".format(*version)
+
+
+def latest_release(tags_on_main: list[str], released_tags: set[str]) -> str:
+    """The highest vX.Y.Z tag on main that has a GitHub Release.
+
+    Anyone with write access can push a tag, but only the release workflow
+    creates GitHub Releases, so a tag without one is ignored.
+    """
+    candidates = [t for t in tags_on_main if TAG_RE.match(t) and t in released_tags]
+    if not candidates:
+        raise ReleaseError("no vX.Y.Z tag on main has a GitHub Release")
+    return max(candidates, key=parse_tag)
+
+
+def next_version(latest_tag: str, kind: str, existing_tags: set[str]) -> str:
+    """The tag after ``latest_tag``. Nightly runs only ever produce a patch."""
     major, minor, patch = parse_tag(latest_tag)
-    version = (major, minor, patch + 1)
-    tag = "v{}.{}.{}".format(*version)
-    if version < MIN_VERSION:
-        floor = "v{}.{}.{}".format(*MIN_VERSION)
-        raise ReleaseError(
-            f"the next patch would be {tag}, below {floor}. Tag {floor} by hand first (see CONTRIBUTING.md)."
-        )
+    if kind == MINOR:
+        version = (major, minor + 1, 0)
+    elif kind == PATCH:
+        version = (major, minor, patch + 1)
+        if version < MIN_PATCH:
+            raise ReleaseError(
+                f"the next patch would be {_tag(version)}, below {_tag(MIN_PATCH)}. "
+                "Release 0.1.0 as a minor first (see CONTRIBUTING.md)."
+            )
+    else:
+        raise ReleaseError(f"unknown release kind {kind!r}")
+    tag = _tag(version)
     if tag in existing_tags:
-        raise ReleaseError(f"{tag} already exists. Was a release tagged by hand just now?")
+        raise ReleaseError(
+            f"the tag {tag} already exists but has no GitHub Release. "
+            "Check who pushed it, and delete it if it isn't a release."
+        )
     return tag
 
 
@@ -153,8 +182,11 @@ def group_changes(commits: list[Commit]) -> list[Change]:
     return changes
 
 
-def tag_message(changes: list[Change]) -> str:
-    """The annotated tag message, which becomes the GitHub Release body."""
+# Release notes
+
+
+def patch_notes(changes: list[Change]) -> str:
+    """A patch's GitHub Release body: the PR titles, those that changed the package first."""
     shipped = [c for c in changes if c.ships]
     other = [c for c in changes if not c.ships]
     lines = [f"- {c.title} ({c.ref})" for c in shipped]
@@ -164,50 +196,61 @@ def tag_message(changes: list[Change]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def decide(latest_tag: str, existing_tags: set[str], commits: list[Commit]) -> dict:
-    """What the nightly run should do. Raises ReleaseError if it must not release."""
+def changelog_section(changelog: str, version: str) -> str | None:
+    """The body of ``## [version]`` in CHANGELOG.md, or None if there isn't one."""
+    match = re.search(
+        rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|^\[[^\]]+\]: |\Z)",
+        changelog,
+        re.S | re.M,
+    )
+    if not match or not match.group(1).strip():
+        return None
+    return match.group(1).strip() + "\n"
+
+
+# Decisions
+
+
+def decide(latest_tag: str, existing_tags: set[str], commits: list[Commit], kind: str, changelog: str) -> dict:
+    """What the release run should do. Raises ReleaseError if it must not release.
+
+    A patch releases only when something that ships has changed, and waits for
+    approval if any PR in the batch has the hold-release label. A minor is only
+    ever asked for by hand, always waits for approval, and needs its
+    CHANGELOG.md section.
+    """
     changes = group_changes(commits)
     shipped = [c for c in changes if c.ships]
-    if not shipped:
+    held = [c.ref for c in changes if c.held]
+    if kind == PATCH and not shipped:
         return {
             "release": False,
             "reason": f"nothing that changes the package has merged since {latest_tag}",
             "latest_tag": latest_tag,
         }
-    message = tag_message(changes)
     try:
-        tag = next_patch(latest_tag, existing_tags)
+        tag = next_version(latest_tag, kind, existing_tags)
     except ReleaseError as exc:
-        raise ReleaseError(f"{exc}\n\nThe release would include:\n{message}") from exc
-    held = [c.ref for c in changes if c.held]
+        raise ReleaseError(f"{exc}\n\nThe release would include:\n{patch_notes(changes)}") from exc
+    if kind == MINOR:
+        notes = changelog_section(changelog, tag.removeprefix("v"))
+        if notes is None:
+            raise ReleaseError(
+                f"CHANGELOG.md on main has no ## [{tag.removeprefix('v')}] section. "
+                "Merge a PR that adds it, then run the release again."
+            )
+    else:
+        notes = patch_notes(changes)
     return {
         "release": True,
+        "kind": kind,
         "tag": tag,
+        "version": tag.removeprefix("v"),
         "latest_tag": latest_tag,
         "held_by": held,
-        "environment": "release-approval" if held else "release",
-        "message": message,
+        "environment": APPROVAL_ENVIRONMENT if kind == MINOR or held else "",
+        "notes": notes,
     }
-
-
-# Release notes
-
-
-def changelog_section(changelog: str, version: str) -> str | None:
-    """The body of ``## [version]`` in CHANGELOG.md, or None if there isn't one."""
-    match = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|^\[[^\]]+\]: |\Z)", changelog, re.S | re.M)
-    if not match:
-        return None
-    return match.group(1).strip() + "\n"
-
-
-def release_notes(tag: str, changelog: str, tag_message_text: str) -> str:
-    """Minors use their CHANGELOG section. Patches use the tag message."""
-    version = tag.removeprefix("v")
-    section = changelog_section(changelog, version)
-    if section:
-        return section
-    return tag_message_text.strip() + "\n" if tag_message_text.strip() else f"Release {tag}\n"
 
 
 # git and gh
@@ -233,18 +276,16 @@ def _git_show(rev: str, path: str) -> str | None:
         return None
 
 
-def latest_tag(ref: str) -> str:
-    try:
-        return _git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*", ref).strip()
-    except subprocess.CalledProcessError as exc:
-        raise ReleaseError(f"no vX.Y.Z tag is reachable from {ref}") from exc
+def released_tags(repo: str) -> set[str]:
+    """Tags that have a published (not draft) GitHub Release."""
+    pages = _gh_json("api", "--paginate", "--slurp", f"repos/{repo}/releases?per_page=100")
+    return {r["tag_name"] for page in pages for r in page if not r.get("draft")}
 
 
 def green_commit(ref: str, stop_at: str, repo: str) -> str | None:
     """The newest first-parent commit of ``ref`` whose ci.yml push run passed.
 
-    Stops at ``stop_at`` (the latest tag's commit), so it never picks a commit
-    older than the latest release.
+    Stops at ``stop_at`` (the latest release), so it never picks an older commit.
     """
     runs = _gh_json(
         "run", "list", "--repo", repo, "--workflow", "ci.yml", "--branch", "main", "--event", "push",
@@ -299,18 +340,23 @@ def _attach_pr_from_subject(commit: Commit, body: str = "") -> None:
         commit.pr_title = SUBJECT_PR_RE.sub("", commit.subject).strip()
 
 
-def plan_release(ref: str, repo: str | None) -> dict:
-    """Gather the data for ``decide``. Without ``repo``, works offline from git alone."""
-    tag = latest_tag(ref)
+def plan_release(ref: str, kind: str, repo: str | None) -> dict:
+    """Gather the data for ``decide``. Without ``repo``, works offline from git alone.
+
+    Offline, every vX.Y.Z tag counts as released and CI results aren't checked.
+    """
+    tags_on_main = _git("tag", "--merged", ref, "--list", "v*").split()
     existing = set(_git("tag", "--list", "v*").split())
-    target = ref
+    released = released_tags(repo) if repo else existing
+    tag = latest_release(tags_on_main, released)
     if repo:
         target = green_commit(ref, tag, repo)
         if target is None:
             return {"release": False, "reason": f"no commit after {tag} has passed CI yet", "latest_tag": tag}
     else:
         target = _git("rev-parse", ref).strip()
-    result = decide(tag, existing, read_commits(tag, target, repo))
+    changelog = _git_show(target, CHANGELOG) or ""
+    result = decide(tag, existing, read_commits(tag, target, repo), kind, changelog)
     result["sha"] = target
     return result
 
@@ -339,7 +385,7 @@ def _write_github_output(result: dict) -> None:
         return
     with open(path, "a", encoding="utf-8") as out:
         out.write(f"release={'true' if result['release'] else 'false'}\n")
-        for key in ("tag", "sha", "environment"):
+        for key in ("tag", "version", "sha", "environment"):
             if key in result:
                 out.write(f"{key}={result[key]}\n")
 
@@ -354,10 +400,12 @@ def _write_step_summary(text: str) -> None:
 def _preview_text(result: dict) -> str:
     if not result["release"]:
         return f"No release: {result['reason']}.\n"
-    lines = [f"Next release: {result['tag']} (after {result['latest_tag']})"]
+    lines = [f"Next release: {result['tag']}, a {result['kind']} (after {result['latest_tag']})"]
     if result["held_by"]:
         lines.append(f"Held for approval by {', '.join(result['held_by'])}")
-    lines += ["", result["message"]]
+    elif result["kind"] == MINOR:
+        lines.append("Waits for a maintainer's approval, as every minor does")
+    lines += ["", result["notes"]]
     return "\n".join(lines)
 
 
@@ -365,17 +413,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_next = sub.add_parser("next", help="decide tonight's release, as JSON")
+    p_next = sub.add_parser("next", help="decide the next release, as JSON")
     p_next.add_argument("--ref", default="HEAD")
+    p_next.add_argument("--kind", choices=[PATCH, MINOR], default=PATCH)
     p_next.add_argument("--repo", required=True, help="owner/name, for the GitHub API")
+    p_next.add_argument("--notes-file", type=Path, help="where to write the release notes")
 
     p_preview = sub.add_parser("preview", help="next, as text, offline")
     p_preview.add_argument("--ref", default="HEAD")
-
-    p_notes = sub.add_parser("notes", help="GitHub Release body for a tag")
-    p_notes.add_argument("tag")
-    p_notes.add_argument("--tag-message-file", type=Path, required=True)
-    p_notes.add_argument("--changelog", type=Path, default=Path("CHANGELOG.md"))
+    p_preview.add_argument("--kind", choices=[PATCH, MINOR], default=PATCH)
 
     p_pr = sub.add_parser("pr", help="what a pull request would do")
     p_pr.add_argument("--base", required=True)
@@ -385,22 +431,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "next":
-            result = plan_release(args.ref, args.repo)
+            result = plan_release(args.ref, args.kind, args.repo)
+            if args.notes_file and result["release"]:
+                args.notes_file.write_text(result["notes"], encoding="utf-8")
             _write_github_output(result)
             _write_step_summary(_preview_text(result))
             print(json.dumps(result, indent=2))
         elif args.command == "preview":
-            print(_preview_text(plan_release(args.ref, None)), end="")
-            print("\n(Offline preview: PR labels and CI results aren't checked.)")
-        elif args.command == "notes":
-            print(
-                release_notes(
-                    args.tag,
-                    args.changelog.read_text(encoding="utf-8"),
-                    args.tag_message_file.read_text(encoding="utf-8"),
-                ),
-                end="",
-            )
+            print(_preview_text(plan_release(args.ref, args.kind, None)), end="")
+            print("\n(Offline preview: PR labels, CI results and GitHub Releases aren't checked.)")
         elif args.command == "pr":
             base = _git("merge-base", args.base, args.head).strip()
             files = _git("diff", "--name-only", base, args.head).split()

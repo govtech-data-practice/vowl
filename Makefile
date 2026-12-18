@@ -1,4 +1,4 @@
-.PHONY: help install install-dev install-lean-ci-test install-all generate-models doxygen doxygen-open doxygen-clean clean test lint lint-fix format format-fix typecheck check verify security-scan security-audit security-secrets release-check release-upload-testpypi release-tag release-preview docs-serve docs-build docs-clean docs-lint docs-fix rerun-examples
+.PHONY: help install install-dev install-lean-ci-test install-all generate-models doxygen doxygen-open doxygen-clean clean test lint lint-fix format format-fix typecheck check verify security-scan security-audit security-secrets release-check release-upload-testpypi release-preview docs-serve docs-build docs-clean docs-lint docs-fix rerun-examples
 
 UV ?= uv
 
@@ -33,8 +33,7 @@ help:
 	@echo "  security-secrets Reproduce the CI TruffleHog secret scan locally (needs Docker)"
 	@echo "  release-check    Build package artifacts and run Twine validation"
 	@echo "  release-upload-testpypi Upload dist artifacts to TestPyPI"
-	@echo "  release-tag       Create the annotated tag for a minor release (VERSION=0.2.0)"
-	@echo "  release-preview   Show what the next nightly patch release would contain"
+	@echo "  release-preview   Show what the next nightly patch release would contain (KIND=minor for a minor)"
 	@echo "  docs-serve       Start local documentation preview server"
 	@echo "  docs-build       Build documentation site"
 	@echo "  docs-clean       Remove generated documentation site"
@@ -177,20 +176,8 @@ release-check: clean
 release-upload-testpypi: release-check
 	python -m twine upload --repository testpypi dist/* --config-file .pypirc
 
-release-tag:
-	@if [ -z "$(VERSION)" ]; then \
-		echo "Error: VERSION is required. Usage: make release-tag VERSION=1.0.1"; \
-		exit 1; \
-	fi
-	@if git rev-parse -q --verify "refs/tags/v$(VERSION)" >/dev/null; then \
-		echo "Error: tag v$(VERSION) already exists"; \
-		exit 1; \
-	fi; \
-	git tag -a "v$(VERSION)" -m "Release v$(VERSION)"; \
-	echo "Created tag v$(VERSION). setuptools-scm will use this as the package version"
-
 release-preview:
-	python3 -I scripts/release.py preview
+	python3 -I scripts/release.py preview --kind $(or $(KIND),patch)
 
 # Verify (all checks + tests)
 verify: check test

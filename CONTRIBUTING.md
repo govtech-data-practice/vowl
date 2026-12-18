@@ -287,36 +287,34 @@ Changes only to `[dependency-groups]` or `[tool.*]`, docs, examples, CI and `uv.
 
 ### Nightly patch releases
 
-At 00:00 UTC (08:00 Singapore time), [`nightly-release.yml`](.github/workflows/nightly-release.yml) finds the newest commit on `main` that passed CI. If PRs that change the package have merged since the latest `v*` tag, it tags the next patch (`v0.2.0` gives `v0.2.1`) with the PR titles as the tag message. The tag starts [`ci.yml`](.github/workflows/ci.yml), which tests, publishes to PyPI and creates the GitHub Release. Nights without such PRs release nothing.
+At 00:00 UTC (08:00 Singapore time), [`nightly-release.yml`](.github/workflows/nightly-release.yml) finds the newest commit on `main` that passed CI. If PRs that change the package have merged since the latest release, it builds that commit as the next patch (`v0.2.0` gives `v0.2.1`), publishes it to PyPI, and creates its GitHub Release and tag with the PR titles as the notes. Nights without such PRs release nothing.
 
 To release an urgent fix without waiting for midnight, run **Nightly release** from the Actions tab (**Run workflow**). It does exactly what the nightly run does.
 
-Run `make release-preview` to see what the next patch would contain. It works offline, so it doesn't check labels or CI.
+Run `make release-preview` to see what the next patch would contain. It works offline, so it doesn't check labels, CI or GitHub Releases.
+
+The workflow stores no secrets. PyPI trusts it through [Trusted Publishing](https://docs.pypi.org/trusted-publishers/), and it creates the tag with the workflow's own `GITHUB_TOKEN`. Only tags that have a GitHub Release count as releases, so a tag pushed by hand is ignored and publishes nothing.
 
 ### Holding a release for approval
 
 Add the `hold-release` label to a PR that shouldn't ship without a maintainer's say-so, such as a breaking change.
 
 - While a held PR is unreleased, the nightly run pauses at **Review deployments** in the `release-approval` environment and notifies its reviewers.
-- PRs keep merging while it waits. When a reviewer approves it, it releases everything merged so far, as a **patch**. The next batch starts from that tag, so releases go back to being automatic.
-- Only one held run waits at a time. Later nightly runs see it and skip.
+- PRs keep merging while it waits. When a reviewer approves it, it releases everything merged so far, as a **patch**. The next batch starts from that release, so releases go back to being automatic.
+- Only one run waits at a time. Later runs queue behind it, and only the newest queued run is kept.
 - During a hold, security fixes wait too. If one is urgent, approve the waiting run early.
-- To release a held breaking change as a minor instead, tag the minor by hand (below) while the run waits. The waiting run then finds nothing new to release, so reject it.
+- To release a held breaking change as a minor instead, reject the waiting run and release the minor (below).
 - A waiting run fails after 30 days. The next nightly run starts a fresh one.
 
 ### Releasing a minor
 
-Minors (0.2.0, 0.3.0, ...) are only ever tagged by hand, by a repo admin.
+Minors (0.2.0, 0.3.0, ...) are only ever released by hand.
 
 1. **Update `CHANGELOG.md` in a PR:** rename the `[Unreleased]` section to `[X.Y.0] - YYYY-MM-DD`, add a fresh empty `[Unreleased]` section above it, and update the comparison links at the bottom of the file. Merge it.
-2. **Tag the merge commit and push the tag** once its CI has passed:
-   ```bash
-   git checkout main && git pull
-   make release-tag VERSION=0.2.0
-   git push origin v0.2.0
-   ```
+2. **Run the release** once that PR's CI on `main` has passed: in the Actions tab, open **Nightly release**, choose **Run workflow**, and set **kind** to `minor`. Run `make release-preview KIND=minor` first to check it.
+3. **Approve it.** A minor always waits for a reviewer in the `release-approval` environment.
 
-The GitHub Release uses that CHANGELOG section. The next nightly run releases 0.2.1 from the new tag.
+The GitHub Release uses that CHANGELOG section. The run fails if `CHANGELOG.md` on `main` has no section for the minor. The next nightly run releases 0.2.1 from it. If a patch run is already waiting for approval, reject it first, or the minor queues behind it and a later nightly run can replace it.
 
 ### Fixing a vulnerable dependency
 
@@ -332,7 +330,7 @@ Yank it on PyPI (the project's **Manage** page, then the release, then **Yank**)
 make release-check
 ```
 
-This builds the distribution and runs Twine validation, as the publish job does.
+This builds the distribution and runs Twine validation, as the release workflow does.
 
 ## 📤 Submitting Changes
 
