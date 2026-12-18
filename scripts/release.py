@@ -21,7 +21,7 @@ import argparse
 import json
 import os
 import re
-import subprocess
+import subprocess  # nosec B404 # nosemgrep: gitlab.bandit.B404
 import sys
 import tomllib
 from dataclasses import dataclass, field
@@ -214,7 +214,8 @@ def release_notes(tag: str, changelog: str, tag_message_text: str) -> str:
 
 
 def _run(args: list[str]) -> str:
-    return subprocess.run(args, check=True, capture_output=True, text=True).stdout
+    # A fixed list of git and gh arguments, never a shell string.
+    return subprocess.run(args, check=True, capture_output=True, text=True).stdout  # nosec B603
 
 
 def _git(*args: str) -> str:
