@@ -1,0 +1,13 @@
+# Keeps the SHA-pinned GitHub Actions current. Python dependency security
+# updates are switched on in the repo settings and only update uv.lock.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
