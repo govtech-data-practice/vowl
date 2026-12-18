@@ -1,0 +1,108 @@
+# Nightly patch release. See the Release Workflow section of CONTRIBUTING.md.
+#
+# Every night, if PRs that change the published package have merged since the
+# latest v* tag, this tags the next patch. ci.yml then tests and publishes it.
+# A batch with a hold-release PR waits in the release-approval environment
+# until a maintainer approves it. Minors are only ever tagged by hand.
+name: Nightly release
+
+on:
+  schedule:
+    - cron: "0 0 * * *" # 00:00 UTC, 08:00 Singapore time
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      release: ${{ steps.next.outputs.release }}
+      environment: ${{ steps.next.outputs.environment }}
+    steps:
+      # Only one held release waits at a time. It picks up everything merged
+      # while it waits, so there's nothing for this run to add.
+      - name: Check for a release waiting for approval
+        id: waiting
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          count=$(gh run list --repo "$REPO" --workflow nightly-release.yml --status waiting \
+            --json databaseId --jq "[.[] | select(.databaseId != $RUN_ID)] | length")
+          if [ "$count" -gt 0 ]; then
+            echo "A release is already waiting for approval. Approve or reject it in the Actions tab." >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        if: steps.waiting.outputs.skip != 'true'
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Work out tonight's release
+        id: next
+        if: steps.waiting.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 -I scripts/release.py next --repo "$REPO"
+
+  tag:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    # release-approval has required reviewers, so a held batch pauses here.
+    environment: ${{ needs.plan.outputs.environment }}
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      # Check out main again, not the commit this run started on, so an
+      # approved run includes everything merged while it waited.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Work out the release again
+        id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 -I scripts/release.py next --repo "$REPO" > "$RUNNER_TEMP/release.json"
+
+      - name: Get a token for the release bot
+        id: app-token
+        if: steps.next.outputs.release == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      # A tag pushed with the App's token, unlike GITHUB_TOKEN, starts ci.yml.
+      - name: Create the annotated tag
+        if: steps.next.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          plan="$RUNNER_TEMP/release.json"
+          tag=$(jq -r .tag "$plan")
+          tag_object=$(jq '{tag: .tag, message: .message, object: .sha, type: "commit"}' "$plan" \
+            | gh api "repos/$REPO/git/tags" --input - --jq .sha)
+          gh api "repos/$REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$tag_object" > /dev/null
+          echo "Tagged $tag. ci.yml now tests and publishes it." >> "$GITHUB_STEP_SUMMARY"

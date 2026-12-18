@@ -272,38 +272,67 @@ When adding new features:
 
 ## 🚢 Release Workflow
 
-This section is intended for maintainers publishing `vowl` to PyPI.
+vowl releases a patch every night that something users install has changed, and a maintainer releases minors by hand.
 
-### Build and Validate the Package
+### Which PRs release
+
+A merged PR is in the next nightly patch if it changes what users install:
+
+- any file under `src/`, or `MANIFEST.in`
+- the `[project]` or `[build-system]` tables of `pyproject.toml`: dependencies and their bounds, extras, `requires-python`, build requirements.
+
+Changes only to `[dependency-groups]` or `[tool.*]`, docs, examples, CI and `uv.lock` don't release on their own. When a release happens, its notes list every PR merged since the last release, starting with the ones that changed the package. The **Release preview** check on each PR says whether it will release.
+
+**The PR title is the release note**, so write it for users, for example "Fix crash when a contract has no schema". Notes for the next minor go under `## [Unreleased]` in `CHANGELOG.md`.
+
+### Nightly patch releases
+
+At 00:00 UTC (08:00 Singapore time), [`nightly-release.yml`](.github/workflows/nightly-release.yml) finds the newest commit on `main` that passed CI. If PRs that change the package have merged since the latest `v*` tag, it tags the next patch (`v0.2.0` gives `v0.2.1`) with the PR titles as the tag message. The tag starts [`ci.yml`](.github/workflows/ci.yml), which tests, publishes to PyPI and creates the GitHub Release. Nights without such PRs release nothing.
+
+To release an urgent fix without waiting for midnight, run **Nightly release** from the Actions tab (**Run workflow**). It does exactly what the nightly run does.
+
+Run `make release-preview` to see what the next patch would contain. It works offline, so it doesn't check labels or CI.
+
+### Holding a release for approval
+
+Add the `hold-release` label to a PR that shouldn't ship without a maintainer's say-so, such as a breaking change.
+
+- While a held PR is unreleased, the nightly run pauses at **Review deployments** in the `release-approval` environment and notifies its reviewers.
+- PRs keep merging while it waits. When a reviewer approves it, it releases everything merged so far, as a **patch**. The next batch starts from that tag, so releases go back to being automatic.
+- Only one held run waits at a time. Later nightly runs see it and skip.
+- During a hold, security fixes wait too. If one is urgent, approve the waiting run early.
+- To release a held breaking change as a minor instead, tag the minor by hand (below) while the run waits. The waiting run then finds nothing new to release, so reject it.
+- A waiting run fails after 30 days. The next nightly run starts a fresh one.
+
+### Releasing a minor
+
+Minors (0.2.0, 0.3.0, ...) are only ever tagged by hand, by a repo admin.
+
+1. **Update `CHANGELOG.md` in a PR:** rename the `[Unreleased]` section to `[X.Y.0] - YYYY-MM-DD`, add a fresh empty `[Unreleased]` section above it, and update the comparison links at the bottom of the file. Merge it.
+2. **Tag the merge commit and push the tag** once its CI has passed:
+   ```bash
+   git checkout main && git pull
+   make release-tag VERSION=0.2.0
+   git push origin v0.2.0
+   ```
+
+The GitHub Release uses that CHANGELOG section. The next nightly run releases 0.2.1 from the new tag.
+
+### Fixing a vulnerable dependency
+
+`uv.lock` never reaches users. Their installer picks vowl's dependencies from the ranges in `[project]` in `pyproject.toml`. Dependabot's security PRs only update `uv.lock`, which fixes vowl's own CI and development but not users. When a vulnerability affects users, open a PR that raises the dependency's lower bound to the first fixed version, for example `pillow>=12.1.1`, and no further. It ships in that night's patch, or straight away with a manual run.
+
+### If a release is bad
+
+Yank it on PyPI (the project's **Manage** page, then the release, then **Yank**), note it on its GitHub Release, and merge the fix. The next nightly or manual run releases the next patch. Versions are never reused.
+
+### Build and validate locally
 
 ```bash
 make release-check
 ```
 
-This target installs packaging tools, builds the distribution, and runs Twine validation.
-
-### CI Publishing
-
-The GitHub Actions workflow publishes package artifacts in two cases:
-
-- A push to `main` after a pull request is merged. Because the commit is untagged, `setuptools-scm` produces a snapshot version such as `1.2.4.dev3+gabcdef`.
-- A tag such as `v1.2.3` whose commit is reachable from `main`. In that case the published package version is the clean release version `1.2.3`.
-
-Publishing uses a GitHub Actions trusted publisher workflow; no manual API tokens are required.
-
-### Tag a Release Version
-
-Package versions are derived from Git tags via `setuptools-scm`. For a clean release version:
-
-1. **Update `CHANGELOG.md`:** rename the `[Unreleased]` section to `[X.Y.Z] - YYYY-MM-DD`, add a fresh empty `[Unreleased]` section above it, and update the comparison links at the bottom of the file.
-2. **Commit the changelog:** `git add CHANGELOG.md && git commit -m "Release X.Y.Z"`
-3. **Tag and push**:
-   ```bash
-   make release-tag VERSION=1.2.3
-   git push origin v1.2.3
-   ```
-
-Consumers should install clean releases by pinning an exact version such as `vowl==1.2.3`. Snapshot builds from `main` remain available for internal validation, but they should be treated as pre-release artifacts rather than the default install target.
+This builds the distribution and runs Twine validation, as the publish job does.
 
 ## 📤 Submitting Changes
 
@@ -334,11 +363,11 @@ Consumers should install clean releases by pinning an exact version such as `vow
 
 ### PR Guidelines
 
-- **Title**: Use a clear, descriptive title
+- **Title**: Write it for users, because it becomes the release note
 - **Description**: Explain what changes you made and why, and link the related issue
 - **Testing**: Describe how you tested your changes
 - **Screenshots**: Include output examples if applicable
-- **Breaking Changes**: Clearly note any breaking changes
+- **Breaking Changes**: Clearly note any breaking changes, and add the `hold-release` label (see [Holding a release for approval](#holding-a-release-for-approval))
 
 ### PR Checklist
 

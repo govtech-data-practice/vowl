@@ -1,4 +1,4 @@
-.PHONY: help install install-dev install-lean-ci-test install-all generate-models doxygen doxygen-open doxygen-clean clean test lint lint-fix format format-fix typecheck check verify security-scan security-audit security-secrets release-check release-upload-testpypi release-tag docs-serve docs-build docs-clean docs-lint docs-fix rerun-examples
+.PHONY: help install install-dev install-lean-ci-test install-all generate-models doxygen doxygen-open doxygen-clean clean test lint lint-fix format format-fix typecheck check verify security-scan security-audit security-secrets release-check release-upload-testpypi release-tag release-preview docs-serve docs-build docs-clean docs-lint docs-fix rerun-examples
 
 UV ?= uv
 
@@ -33,7 +33,8 @@ help:
 	@echo "  security-secrets Reproduce the CI TruffleHog secret scan locally (needs Docker)"
 	@echo "  release-check    Build package artifacts and run Twine validation"
 	@echo "  release-upload-testpypi Upload dist artifacts to TestPyPI"
-	@echo "  release-tag       Create annotated tag after version consistency check"
+	@echo "  release-tag       Create the annotated tag for a minor release (VERSION=0.2.0)"
+	@echo "  release-preview   Show what the next nightly patch release would contain"
 	@echo "  docs-serve       Start local documentation preview server"
 	@echo "  docs-build       Build documentation site"
 	@echo "  docs-clean       Remove generated documentation site"
@@ -120,16 +121,16 @@ test:
 
 # Code quality
 lint:
-	$(UV) run ruff check src/ tests/
+	$(UV) run ruff check src/ tests/ scripts/
 
 lint-fix:
-	$(UV) run ruff check --fix src/ tests/
+	$(UV) run ruff check --fix src/ tests/ scripts/
 
 format:
-	$(UV) run ruff format --check src/ tests/
+	$(UV) run ruff format --check src/ tests/ scripts/
 
 format-fix:
-	$(UV) run ruff format src/ tests/
+	$(UV) run ruff format src/ tests/ scripts/
 
 typecheck:
 	$(UV) run ty check src/
@@ -187,6 +188,9 @@ release-tag:
 	fi; \
 	git tag -a "v$(VERSION)" -m "Release v$(VERSION)"; \
 	echo "Created tag v$(VERSION). setuptools-scm will use this as the package version"
+
+release-preview:
+	python3 -I scripts/release.py preview
 
 # Verify (all checks + tests)
 verify: check test
