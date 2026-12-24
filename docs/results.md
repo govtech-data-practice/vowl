@@ -20,11 +20,26 @@ from vowl import validate_data
 
 result = validate_data("contract.yaml", df=df)
 
-result.passed                                   # True when no check failed
+result.passed                                   # True when every check ran and passed
+result.status                                   # "PASSED", "FAILED" or "ERROR"
 result.print_summary()                          # a report in the console
 output = result.get_annotated_output()          # your tables, with the failed rows annotated
 result.save("dq-results/")
 ```
+
+`result.passed` is `True` only when every check ran and passed. A check that
+ends in `ERROR` could not run, for example because of bad SQL or a lost
+connection, so it fails the run too. `result.status` tells the two apart:
+
+| `result.status` | When                                            |
+| --------------- | ----------------------------------------------- |
+| `PASSED`        | Every check passed                              |
+| `FAILED`        | At least one check found bad data               |
+| `ERROR`         | No check failed, but at least one could not run |
+
+`FAILED` outranks `ERROR`, the same rule as the per-schema status in the DQ
+metrics. To pass a run that has errored checks but no failed ones, gate on
+`result.status != "FAILED"`.
 
 ## Print a report
 
@@ -34,7 +49,7 @@ them, for example `result.print_summary().show_failed_checks()`.
 | Method                            | What it prints                                                                                                                                                         |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `print_summary()`                 | The summary: check counts and approximate failed rows for each schema, and a table of every check                                                                      |
-| `show_failed_checks()`            | Each failed check with its operator, expected value and actual value                                                                                                   |
+| `show_failed_checks()`            | Each failed check with its operator, expected value and actual value, then each check that ended in `ERROR` with its details                                           |
 | `show_failed_rows(max_rows=5)`    | Up to `max_rows` failed rows for each failed check. `max_rows=-1` prints all. With `fetch_tolerated_rows=True` it also lists tolerated checks, labelled `(tolerated)`. |
 | `display_full_report(max_rows=5)` | `print_summary()` followed by `show_failed_rows()`                                                                                                                     |
 
