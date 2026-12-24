@@ -132,7 +132,7 @@ The same name on different columns, or on a column and on its schema, is fine.
 | `sql`     | Runs `query`.                                                                                                                                    |
 | `library` | Runs the [library check](#library-checks) named by `metric`. A check with a `metric` and no `type` is a library check.                           |
 | `custom`  | Sends the check, with its `engine` and `implementation`, to the executor registered for that `engine`. With no such executor it ends as `ERROR`. |
-| `text`    | A description for people. vowl cannot run it, so it always ends as `ERROR`.                                                                      |
+| `text`    | A description for people. vowl does not run it. It ends as `ERROR` with a message saying text checks are not run.                                |
 
 Under `apiVersion` v3.1.0 and v3.2.0 the ODCS schema needs `type: sql` on a `query` check, so leave `type` out only on library checks.
 
@@ -157,7 +157,7 @@ Write `query` in PostgreSQL syntax. vowl translates it with [SQLGlot](https://gi
 
 A query that counts rows, such as `SELECT COUNT(*) ... WHERE ...`, also lets vowl fetch the rows that failed and show them in the report. A query that returns another kind of number, such as an average, still passes or fails but has no failed rows to show.
 
-Under `apiVersion` v3.1.0 and v3.2.0, an unknown `type` or `metric` fails the ODCS schema, so `Contract.load` raises a `ValidationError` before any check runs. Some checks load but cannot run, and end as `ERROR` instead of being skipped: `type: text`, a metric at the wrong level (such as `rowCount` under a property), a v3.0.2 check that names a `rule:` in place of a `metric:`, with or without `type: library`, and a `custom` check with no executor for its `engine`. A SQL check whose `query` has a syntax error also ends as `ERROR`, and the other checks still run.
+Under `apiVersion` v3.1.0 and v3.2.0, an unknown `type` or `metric` fails the ODCS schema, so `Contract.load` raises a `ValidationError` before any check runs. Some checks load but cannot run, and end as `ERROR` instead of being skipped: `type: text` (with a message saying it is a description and is not run, so it is easy to tell apart from a mistake in the contract), a metric at the wrong level (such as `rowCount` under a property), a v3.0.2 check that names a `rule:` in place of a `metric:`, with or without `type: library`, and a `custom` check with no executor for its `engine`. A SQL check whose `query` has a syntax error also ends as `ERROR`, and the other checks still run.
 
 ## Auto-generated Checks
 

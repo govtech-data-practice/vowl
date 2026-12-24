@@ -860,6 +860,10 @@ class Contract:
             LIBRARY_COLUMN_METRICS,
             LIBRARY_TABLE_METRICS,
         )
+        from .check_reference_text import (
+            TextColumnCheckReference,
+            TextTableCheckReference,
+        )
         from .check_reference_unsupported import (
             UnsupportedColumnCheckReference,
             UnsupportedTableCheckReference,
@@ -868,10 +872,12 @@ class Contract:
         TABLE_CHECK_TYPES = {
             "sql": SQLTableCheckReference,
             "custom": CustomTableCheckReference,
+            "text": TextTableCheckReference,
         }
         COLUMN_CHECK_TYPES = {
             "sql": SQLColumnCheckReference,
             "custom": CustomColumnCheckReference,
+            "text": TextColumnCheckReference,
         }
 
         refs_by_schema: dict[str, list[CheckReference]] = {}
