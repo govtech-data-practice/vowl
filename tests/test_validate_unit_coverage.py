@@ -206,6 +206,52 @@ def test_validation_result_repr_and_passed_property():
 
     assert repr(result) == "ValidationResult(passed=False, checks=4, passed_checks=1, failed_checks=2)"
     assert result.passed is False
+    assert result.status == "FAILED"
+
+
+def _status_only_result(failed: int, errors: int, check_results: list[CheckResult] | None = None) -> ValidationResult:
+    summary = {
+        "validation_summary": {
+            "total_checks": len(check_results or []),
+            "passed": 0,
+            "failed": failed,
+            "errors": errors,
+            "config": {},
+            "failed_rows": 0,
+            "total_execution_time_ms": 0.1,
+            "success_rate": 0.0,
+            "connection_results": {},
+        },
+        "check_results": [],
+        "contract_metadata": {},
+    }
+    contract = SimpleNamespace(get_api_version=lambda: "v3.1.0", get_metadata=lambda: {}, contract_data={})
+    return ValidationResult(summary, check_results or [], contract, SimpleNamespace(adapters={}), ["users"])
+
+
+@pytest.mark.parametrize(
+    ("failed", "errors", "status"),
+    [(0, 0, "PASSED"), (1, 0, "FAILED"), (0, 1, "ERROR"), (1, 1, "FAILED")],
+)
+def test_validation_result_status_and_passed(failed: int, errors: int, status: str):
+    result = _status_only_result(failed, errors)
+
+    assert result.status == status
+    assert result.passed is (status == "PASSED")
+
+
+def test_show_failed_checks_lists_errored_checks(capsys: pytest.CaptureFixture[str]):
+    errored = CheckResult("broken_rule", "ERROR", "Error executing check: no such column")
+    result = _status_only_result(0, 1, [errored])
+
+    result.show_failed_checks()
+
+    output = capsys.readouterr().out
+    assert "All checks passed!" not in output
+    assert "=== Failed Checks" not in output
+    assert "=== Errored Checks (1 total) ===" in output
+    assert "broken_rule" in output
+    assert "no such column" in output
 
 
 def test_validation_result_contract_id_falls_back_to_unknown():

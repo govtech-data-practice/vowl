@@ -21,7 +21,7 @@ from ..contracts.contract import Contract
 from ..contracts.models.ODCS_types import DataContract
 from ..executors.base import CheckResult
 from ._output_dir import OutputDir, split_file_location
-from .dq_metrics import build_document, new_run_id
+from .dq_metrics import build_document, new_run_id, schema_status
 from .result_models import (
     CheckStatusSummary,
     MultiTableSummary,
@@ -426,7 +426,23 @@ class ValidationResult:
 
     @property
     def passed(self) -> bool:
-        return self._vs["failed"] == 0
+        """True when every check ran and passed.
+
+        A check that ends in ``ERROR`` could not run, so it does not count as a
+        pass. Use :attr:`status` to tell a failed run from one where checks
+        could not run.
+        """
+        return self.status == "PASSED"
+
+    @property
+    def status(self) -> str:
+        """One status for the run: ``PASSED``, ``FAILED`` or ``ERROR``.
+
+        ``FAILED`` when any check found bad data, else ``ERROR`` when any check
+        could not run, else ``PASSED``. This is the same rule as the per-schema
+        status in the DQ metrics.
+        """
+        return schema_status({"FAILED": self._vs["failed"], "ERROR": self._vs.get("errors", 0)})
 
     @property
     def api_version(self) -> str:
@@ -466,18 +482,28 @@ class ValidationResult:
 
     def show_failed_checks(self) -> ValidationResult:
         failed_checks = [cr for cr in self.check_results if cr.status == "FAILED"]
+        error_checks = [cr for cr in self.check_results if cr.status == "ERROR"]
 
-        if not failed_checks:
+        if not failed_checks and not error_checks:
             print("\n All checks passed!")
             return self
 
-        print(f"\n=== Failed Checks ({len(failed_checks)} total) ===")
+        if failed_checks:
+            print(f"\n=== Failed Checks ({len(failed_checks)} total) ===")
         for check in failed_checks:
             print(f"\n  {check.check_name}")
             print(f"    Status: {check.status}")
             print(f"    Operator: {check.metadata.get('operator', '')}")
             print(f"    Expected: {check.expected_value}")
             print(f"    Actual: {check.actual_value}")
+            if check.details:
+                print(f"    Details: {check.details}")
+
+        if error_checks:
+            print(f"\n=== Errored Checks ({len(error_checks)} total) ===")
+        for check in error_checks:
+            print(f"\n  {check.check_name}")
+            print(f"    Status: {check.status}")
             if check.details:
                 print(f"    Details: {check.details}")
 

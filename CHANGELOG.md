@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (Breaking)
+- **`result.passed` is `False` when any check ends in `ERROR`.** It used to count only `FAILED` checks, so a run where every check errored (bad SQL, an unsupported check, a lost connection) looked like a clean run. To keep the old behaviour, gate on `result.status != "FAILED"`. See [Results](docs/results.md).
+- **`show_failed_checks()` lists checks that ended in `ERROR`** under "Errored Checks", and no longer prints "All checks passed!" when a check errored.
+
+### Added
+- **`result.status`** returns `PASSED`, `FAILED` or `ERROR` for the run. `FAILED` outranks `ERROR`, the same rule as the per-schema status in the DQ metrics.
+
 ## [0.0.7] - 2026-10-14
 
 This release adds **DQ metrics** and **OpenTelemetry export**, so you can track how many rows pass your checks over time and send the results to your monitoring stack. `save()` now takes `outputs=[...]` to choose which files to write, and can write straight to cloud storage. Several outputs were renamed or reshaped along the way, so read **Changed (Breaking)** before upgrading.
