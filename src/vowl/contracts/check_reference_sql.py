@@ -10,7 +10,7 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from functools import cached_property
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import sqlglot
 from sqlglot import exp
@@ -23,6 +23,8 @@ if TYPE_CHECKING:
 
     from vowl.adapters.models import FilterCondition
     from vowl.executors.base import CheckResult
+
+    from .models.ODCS_types import DataQuality
 
     FilterConditionType = FilterCondition | list[FilterCondition] | dict[str, Any]
 
@@ -391,6 +393,24 @@ class SQLColumnCheckReference(ColumnCheckMixin, SQLCheckReference):
         if use_try_cast:
             query, _ = self.apply_try_cast(query, dialect)
         return query
+
+
+class _CustomSQLTableCheckReference(SQLTableCheckReference):
+    """``type: custom`` with ``engine: sql``: runs ``implementation`` as a SQL check."""
+
+    def get_check(self) -> DataQuality:
+        check = dict(super().get_check())
+        check.setdefault("query", check.get("implementation"))
+        return cast("DataQuality", check)
+
+
+class _CustomSQLColumnCheckReference(SQLColumnCheckReference):
+    """``type: custom`` with ``engine: sql``: runs ``implementation`` as a SQL check."""
+
+    def get_check(self) -> DataQuality:
+        check = dict(super().get_check())
+        check.setdefault("query", check.get("implementation"))
+        return cast("DataQuality", check)
 
 
 __all__ = [

@@ -532,7 +532,7 @@ The **`check_info`** parameter (`"names"` default, `"summary"`, or `"full"`) sha
 
 - **`"names"`** — `[{"check_name": ...}, ...]` (just the failing check name(s)).
 - **`"summary"`** — `[{"check_name", "dimension", "tags", "target"}, ...]`.
-- **`"full"`** — `[<full check_definition> + "check_name" + "target", ...]`.
+- **`"full"`** — `[<full check_definition> + "check_name" + "target", ...]`. For a `type: custom` check with `engine: sql`, the `check_definition` has a `query` copied from `implementation`.
 
 ```python
 import json
@@ -1094,6 +1094,20 @@ assert "sql" in executors
 ```
 
 `validate_data` accepts any `BaseAdapter` through `adapter=` or `adapters=`, including `IbisAdapter`, `PooledAdapter` and your own subclasses. A custom adapter runs its checks through the executors it registers. A cross-table check runs in the database only if `is_compatible_with` says the adapters can share a query. The default returns `False`, so vowl copies the tables to a local DuckDB, which needs `export_table_as_arrow`. When the tables in such a join have different filter conditions, the adapter also needs `with_filter_conditions`, or vowl copies the tables.
+
+A `type: custom` check runs on the executor registered under its `engine`:
+
+- `engine: sql` runs on the `sql` executor, like `type: sql`, with `implementation` as the query.
+- `sql` is a reserved dispatch key. To run SQL on another engine, use another engine name, such as `engine: spark-sql`, and register an executor for it.
+- A custom executor is responsible for its own security checks. Subclassing the built-in SQL executor keeps them.
+- Executors set on `PooledAdapter` or `MultiSourceAdapter` reach the adapters they wrap. On `MultiSourceAdapter`, merge with `get_executors()` so the wrapper keeps its `sql` executor:
+
+```python
+from vowl.adapters import MultiSourceAdapter
+
+multi = MultiSourceAdapter({"orders": IbisAdapter(con), "customers": IbisAdapter(con)})
+multi.set_executors({**multi.get_executors(), "xxx": CustomEngineExecutor})
+```
 
 ### Loading Contracts from Remote Sources (Git/S3)
 
