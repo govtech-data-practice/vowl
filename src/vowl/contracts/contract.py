@@ -271,6 +271,22 @@ def _quality_check_type(rule: Mapping[str, Any]) -> str:
     return "library" if ("metric" in rule or "rule" in rule) else "sql"
 
 
+_CUSTOM_SQL_UNSUPPORTED = (
+    "type: custom with engine: sql is not supported. "
+    "Rewrite it as type: sql, with the SQL in query and a threshold such as mustBe: 0."
+)
+
+
+def _is_custom_sql(check_type: str, rule: Mapping[str, Any]) -> bool:
+    """Whether a quality rule is ``type: custom`` with ``engine: sql``.
+
+    vowl does not run these. ODCS allows no threshold on a custom check, so
+    one could never pass, and ``sql`` is the dispatch key of the built-in SQL
+    executor. They end as ``ERROR`` and point to ``type: sql``.
+    """
+    return check_type == "custom" and rule.get("engine") == "sql"
+
+
 def _unsupported_library_message(rule: Mapping[str, Any], level: str, supported: Any) -> str:
     """Explain why a library rule has no check, naming a v3.0.2 ``rule`` when that is the cause."""
     metric = rule.get("metric")
@@ -1055,6 +1071,10 @@ class Contract:
                         )
                     else:
                         refs_by_schema[schema_name].append(metric_cls(self, check_path))
+                elif _is_custom_sql(check_type, table_quality[qual_idx]):
+                    refs_by_schema[schema_name].append(
+                        UnsupportedTableCheckReference(self, check_path, _CUSTOM_SQL_UNSUPPORTED)
+                    )
                 else:
                     table_cls = TABLE_CHECK_TYPES.get(check_type)
                     if table_cls is None:
@@ -1093,6 +1113,10 @@ class Contract:
                             )
                         else:
                             refs_by_schema[schema_name].append(metric_cls(self, check_path, prop_path))
+                    elif _is_custom_sql(check_type, prop_quality[qual_idx]):
+                        refs_by_schema[schema_name].append(
+                            UnsupportedColumnCheckReference(self, check_path, _CUSTOM_SQL_UNSUPPORTED)
+                        )
                     else:
                         col_cls = COLUMN_CHECK_TYPES.get(check_type)
                         if col_cls is None:

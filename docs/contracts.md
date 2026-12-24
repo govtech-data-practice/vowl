@@ -127,12 +127,12 @@ The same name on different columns, or on a column and on its schema, is fine.
 
 ### Check types
 
-| `type`    | What vowl does                                                                                                                                   |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `sql`     | Runs `query`.                                                                                                                                    |
-| `library` | Runs the [library check](#library-checks) named by `metric`. A check with a `metric` and no `type` is a library check.                           |
-| `custom`  | Sends the check, with its `engine` and `implementation`, to the executor registered for that `engine`. With no such executor it ends as `ERROR`. |
-| `text`    | A description for people. vowl cannot run it, so it always ends as `ERROR`.                                                                      |
+| `type`    | What vowl does                                                                                                                                                                                                                                               |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sql`     | Runs `query`.                                                                                                                                                                                                                                                |
+| `library` | Runs the [library check](#library-checks) named by `metric`. A check with a `metric` and no `type` is a library check.                                                                                                                                       |
+| `custom`  | Sends the check, with its `engine` and `implementation`, to the executor registered for that `engine`. With no such executor it ends as `ERROR`. `engine: sql` is not supported and ends as `ERROR`. Use `type: sql` with a `query` and a threshold instead. |
+| `text`    | A description for people. vowl cannot run it, so it always ends as `ERROR`.                                                                                                                                                                                  |
 
 Under `apiVersion` v3.1.0 and v3.2.0 the ODCS schema needs `type: sql` on a `query` check, so leave `type` out only on library checks.
 
