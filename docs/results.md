@@ -67,8 +67,6 @@ library you use.
 Pass `include_check_definition=True` to add each check's definition as JSON,
 and `include_contract_definition=True` to add the part of the contract it came
 from.
-For a `type: custom` check with `engine: sql`, the check definition also has a
-`query`, copied from `implementation`. The contract definition stays as written.
 
 ### Failed rows
 

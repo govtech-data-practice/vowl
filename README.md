@@ -532,7 +532,7 @@ The **`check_info`** parameter (`"names"` default, `"summary"`, or `"full"`) sha
 
 - **`"names"`** — `[{"check_name": ...}, ...]` (just the failing check name(s)).
 - **`"summary"`** — `[{"check_name", "dimension", "tags", "target"}, ...]`.
-- **`"full"`** — `[<full check_definition> + "check_name" + "target", ...]`. For a `type: custom` check with `engine: sql`, the `check_definition` has a `query` copied from `implementation`.
+- **`"full"`** — `[<full check_definition> + "check_name" + "target", ...]`.
 
 ```python
 import json
@@ -1097,7 +1097,7 @@ assert "sql" in executors
 
 A `type: custom` check runs on the executor registered under its `engine`:
 
-- `engine: sql` runs on the `sql` executor, like `type: sql`, with `implementation` as the query.
+- `engine: sql` is not supported and ends as `ERROR`. Use `type: sql` with a `query` and a threshold instead.
 - `sql` is a reserved dispatch key. To run SQL on another engine, use another engine name, such as `engine: spark-sql`, and register an executor for it.
 - A custom executor is responsible for its own security checks. Subclassing the built-in SQL executor keeps them.
 - Executors set on `PooledAdapter` or `MultiSourceAdapter` reach the adapters they wrap. On `MultiSourceAdapter`, merge with `get_executors()` so the wrapper keeps its `sql` executor:

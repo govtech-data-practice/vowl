@@ -1,8 +1,8 @@
 """How ``type: custom`` checks are dispatched to executors.
 
-``engine: sql`` with a string ``implementation`` runs like ``type: sql``, with
-``implementation`` as the query. Any other engine runs on the executor
-registered under that name. Executors set on ``PooledAdapter`` and
+``engine: sql`` is not supported and ends as ``ERROR``, pointing to
+``type: sql``. Any other engine runs on the executor registered under that
+name. Executors set on ``PooledAdapter`` and
 ``MultiSourceAdapter`` reach the adapters they wrap. See issues 77 and 83.
 """
 
@@ -117,104 +117,47 @@ def recording():
 _NEGATIVE = "SELECT COUNT(*) FROM orders WHERE amount < 0"
 
 
+_UNSUPPORTED = (
+    "type: custom with engine: sql is not supported. "
+    "Rewrite it as type: sql, with the SQL in query and a threshold such as mustBe: 0."
+)
+
+
 def _validate(quality=None, amount_quality=None, adapter=None, **adapter_kwargs):
     contract = _contract([_orders_schema(quality=quality, amount_quality=amount_quality)])
     adapter = adapter or IbisAdapter(_con(orders=_ORDERS), **adapter_kwargs)
     return _by_name(_run_validation(contract, adapter=adapter))
 
 
-def _failed_rows(check: CheckResult) -> list[dict]:
-    return sorted(check.failed_rows.to_native().to_pylist(), key=lambda row: row["id"])
-
-
 # 1. Issue 77's contract
 
 
-def test_issue_77_contract_runs_as_sql_check():
+def test_issue_77_contract_ends_as_unsupported_error():
     issue_77 = {"name": "custom_sql_impl", "type": "custom", "engine": "sql", "implementation": _NEGATIVE}
     raw = copy.deepcopy(_contract([_orders_schema(quality=[issue_77])]).contract_data)
     validate_contract(raw, get_latest_version())  # valid ODCS as written
 
-    checks = _validate(
-        quality=[
-            {"name": "custom_sql_impl", "type": "custom", "engine": "sql", "implementation": _NEGATIVE},
-            {"name": "sql_twin", "type": "sql", "query": _NEGATIVE},
-        ]
-    )
+    checks = _validate(quality=[issue_77, {"name": "sql_twin", "type": "sql", "query": _NEGATIVE, "mustBe": 2}])
 
-    custom, twin = checks["custom_sql_impl"], checks["sql_twin"]
-    assert "AttributeError" not in (custom.details or "")
-    assert "get_scalar_query" not in (custom.details or "")
-    assert custom.status == twin.status
-    assert custom.actual_value == twin.actual_value
-    assert custom.metadata["engine"] == "sql"
+    assert checks["custom_sql_impl"].status == "ERROR"
+    assert checks["custom_sql_impl"].details == _UNSUPPORTED
+    assert "AttributeError" not in checks["custom_sql_impl"].details
+    assert checks["sql_twin"].status == "PASSED"  # the rest of the contract still runs
 
 
-# 2. Pass and fail with failed rows, table and column level
+# 2. engine: sql is rejected at table and column level, string or object implementation
 
 
 @pytest.mark.parametrize("level", ["table", "column"])
-def test_engine_sql_passes_and_fails_like_type_sql(level):
-    def place(checks: list[dict]) -> dict:
-        return {"quality": checks} if level == "table" else {"amount_quality": checks}
-
-    failing = _validate(
-        **place(
-            [
-                {"name": "custom", "type": "custom", "engine": "sql", "implementation": _NEGATIVE, "mustBe": 0},
-                {"name": "twin", "type": "sql", "query": _NEGATIVE, "mustBe": 0},
-            ]
-        )
-    )
-    assert failing["custom"].status == failing["twin"].status == "FAILED"
-    assert failing["custom"].actual_value == failing["twin"].actual_value == 2
-    assert _failed_rows(failing["custom"]) == _failed_rows(failing["twin"])
-    assert [row["id"] for row in _failed_rows(failing["custom"])] == [2, 4]
-
-    positive = "SELECT COUNT(*) FROM orders WHERE amount > 1000"
-    passing = _validate(
-        **place([{"name": "custom", "type": "custom", "engine": "sql", "implementation": positive, "mustBe": 0}])
-    )
-    assert passing["custom"].status == "PASSED"
-
-
-# 3. Security validation
-
-
-def test_engine_sql_write_query_fails_security_validation():
-    checks = _validate(
-        quality=[{"name": "custom", "type": "custom", "engine": "sql", "implementation": "DELETE FROM orders"}]
-    )
-    assert checks["custom"].status == "ERROR"
-    assert "Security validation failed" in checks["custom"].details
-
-
-# 4. Filter conditions
-
-
-def test_engine_sql_applies_filter_conditions():
-    checks = _validate(
-        quality=[
-            {"name": "custom", "type": "custom", "engine": "sql", "implementation": _NEGATIVE, "mustBe": 0},
-            {"name": "twin", "type": "sql", "query": _NEGATIVE, "mustBe": 0},
-        ],
-        filter_conditions={"orders": {"field": "id", "operator": ">=", "value": 3}},
-    )
-    assert checks["custom"].actual_value == checks["twin"].actual_value == 1
-
-
-# 5. Object implementation
-
-
-@pytest.mark.parametrize("level", ["table", "column"])
-def test_engine_sql_object_implementation_is_an_error(level):
-    check = {"name": "custom", "type": "custom", "engine": "sql", "implementation": {"query": _NEGATIVE}}
+@pytest.mark.parametrize("implementation", [_NEGATIVE, {"query": _NEGATIVE}], ids=["string", "object"])
+def test_engine_sql_ends_as_unsupported_error(level, implementation):
+    check = {"name": "custom", "type": "custom", "engine": "sql", "implementation": implementation}
     checks = _validate(quality=[check]) if level == "table" else _validate(amount_quality=[check])
     assert checks["custom"].status == "ERROR"
-    assert checks["custom"].details == "Custom check with engine 'sql' needs a string implementation (the SQL query)."
+    assert checks["custom"].details == _UNSUPPORTED
 
 
-# 6. and 7. Custom engines
+# 3. and 4. Custom engines
 
 
 class _ImplementationSQLExecutor(SQLExecutor):
@@ -252,7 +195,7 @@ def test_custom_engine_without_executor_is_an_error():
     assert "no executor registered for engine 'xxx'" in checks["c"].details
 
 
-# 8. type: sql next to custom checks
+# 5. type: sql next to custom checks
 
 
 def test_type_sql_runs_next_to_custom_checks(recording):
@@ -262,18 +205,18 @@ def test_type_sql_runs_next_to_custom_checks(recording):
         quality=[
             {"name": "recorded", "type": "custom", "engine": "xxx", "implementation": "anything"},
             {"name": "unregistered", "type": "custom", "engine": "yyy", "implementation": "anything"},
-            {"name": "custom_sql", "type": "custom", "engine": "sql", "implementation": _NEGATIVE, "mustBe": 2},
+            {"name": "custom_sql", "type": "custom", "engine": "sql", "implementation": _NEGATIVE},
             {"name": "plain_sql", "type": "sql", "query": _NEGATIVE, "mustBe": 2},
         ],
         adapter=adapter,
     )
     assert checks["plain_sql"].status == "PASSED"
-    assert checks["custom_sql"].status == "PASSED"
+    assert checks["custom_sql"].status == "ERROR"
     assert checks["recorded"].status == "PASSED"
     assert checks["unregistered"].status == "ERROR"
 
 
-# 9. PooledAdapter
+# 6. PooledAdapter
 
 
 def test_pooled_adapter_passes_executors_to_instances(recording):
@@ -310,7 +253,7 @@ def test_pooled_adapter_set_executors_reaches_existing_instances(recording):
     assert set(instance.get_executors()) == {"sql", "xxx"}
 
 
-# 10. MultiSourceAdapter
+# 7. MultiSourceAdapter
 
 
 def test_multi_source_set_executors_reaches_children_and_keeps_joins(recording):
@@ -344,21 +287,7 @@ def test_multi_source_set_executors_reaches_shared_adapter_copies(recording):
         assert set(child.get_executors()) == {"sql", "xxx"}
 
 
-# 12. Result metadata
-
-
-def test_engine_sql_check_definition_has_query_and_contract_definition_does_not():
-    checks = _validate(
-        quality=[{"name": "custom", "type": "custom", "engine": "sql", "implementation": _NEGATIVE, "mustBe": 2}]
-    )
-    metadata = checks["custom"].metadata
-    assert metadata["check_definition"]["query"] == _NEGATIVE
-    assert metadata["check_definition"]["implementation"] == _NEGATIVE
-    assert "query" not in metadata["contract_definition"]
-    assert metadata["contract_definition"]["implementation"] == _NEGATIVE
-
-
-# 11. Multi-table routing under MultiSourceAdapter
+# 8. Multi-table routing under MultiSourceAdapter
 
 
 @pytest.fixture
@@ -378,10 +307,10 @@ def multi_source_reached(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 _JOIN = "SELECT COUNT(*) FROM orders o LEFT JOIN customers c ON o.customer_id = c.id WHERE c.id IS NULL"
 
 
-def test_engine_sql_multi_table_check_runs_through_multi_source_sql(multi_source_reached):
+def test_engine_sql_join_never_reaches_multi_source_sql(multi_source_reached):
     quality = [
-        {"name": "custom_join", "type": "custom", "engine": "sql", "implementation": _JOIN, "mustBe": 0},
-        {"name": "sql_join", "type": "sql", "query": _JOIN, "mustBe": 0},
+        {"name": "custom_join", "type": "custom", "engine": "sql", "implementation": _JOIN},
+        {"name": "sql_join", "type": "sql", "query": _JOIN, "mustBe": 1},
     ]
     contract = _contract([_orders_schema(quality=quality), _customers_schema()])
     con = _con(orders=_ORDERS, customers=_CUSTOMERS)
@@ -389,9 +318,10 @@ def test_engine_sql_multi_table_check_runs_through_multi_source_sql(multi_source
 
     checks = _by_name(_run_validation(contract, adapters=adapters))
 
-    assert sorted(multi_source_reached) == ["custom_join", "sql_join"]
-    assert checks["custom_join"].status == checks["sql_join"].status == "FAILED"
-    assert checks["custom_join"].actual_value == checks["sql_join"].actual_value == 1
+    assert multi_source_reached == ["sql_join"]
+    assert checks["sql_join"].status == "PASSED"
+    assert checks["custom_join"].status == "ERROR"
+    assert checks["custom_join"].details == _UNSUPPORTED
 
 
 def test_soda_check_with_multi_table_query_does_not_reach_multi_source_sql(recording, multi_source_reached):

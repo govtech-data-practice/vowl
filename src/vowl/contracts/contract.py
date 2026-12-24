@@ -271,11 +271,19 @@ def _quality_check_type(rule: Mapping[str, Any]) -> str:
     return "library" if ("metric" in rule or "rule" in rule) else "sql"
 
 
-_CUSTOM_SQL_NEEDS_STRING = "Custom check with engine 'sql' needs a string implementation (the SQL query)."
+_CUSTOM_SQL_UNSUPPORTED = (
+    "type: custom with engine: sql is not supported. "
+    "Rewrite it as type: sql, with the SQL in query and a threshold such as mustBe: 0."
+)
 
 
 def _is_custom_sql(check_type: str, rule: Mapping[str, Any]) -> bool:
-    """Whether a quality rule is ``type: custom`` with ``engine: sql``, which runs as a SQL check."""
+    """Whether a quality rule is ``type: custom`` with ``engine: sql``.
+
+    vowl does not run these. ODCS allows no threshold on a custom check, so
+    one could never pass, and ``sql`` is the dispatch key of the built-in SQL
+    executor. They end as ``ERROR`` and point to ``type: sql``.
+    """
     return check_type == "custom" and rule.get("engine") == "sql"
 
 
@@ -868,7 +876,6 @@ class Contract:
             LIBRARY_COLUMN_METRICS,
             LIBRARY_TABLE_METRICS,
         )
-        from .check_reference_sql import _CustomSQLColumnCheckReference, _CustomSQLTableCheckReference
         from .check_reference_unsupported import (
             UnsupportedColumnCheckReference,
             UnsupportedTableCheckReference,
@@ -1065,12 +1072,9 @@ class Contract:
                     else:
                         refs_by_schema[schema_name].append(metric_cls(self, check_path))
                 elif _is_custom_sql(check_type, table_quality[qual_idx]):
-                    if isinstance(table_quality[qual_idx].get("implementation"), str):
-                        refs_by_schema[schema_name].append(_CustomSQLTableCheckReference(self, check_path))
-                    else:
-                        refs_by_schema[schema_name].append(
-                            UnsupportedTableCheckReference(self, check_path, _CUSTOM_SQL_NEEDS_STRING)
-                        )
+                    refs_by_schema[schema_name].append(
+                        UnsupportedTableCheckReference(self, check_path, _CUSTOM_SQL_UNSUPPORTED)
+                    )
                 else:
                     table_cls = TABLE_CHECK_TYPES.get(check_type)
                     if table_cls is None:
@@ -1110,12 +1114,9 @@ class Contract:
                         else:
                             refs_by_schema[schema_name].append(metric_cls(self, check_path, prop_path))
                     elif _is_custom_sql(check_type, prop_quality[qual_idx]):
-                        if isinstance(prop_quality[qual_idx].get("implementation"), str):
-                            refs_by_schema[schema_name].append(_CustomSQLColumnCheckReference(self, check_path))
-                        else:
-                            refs_by_schema[schema_name].append(
-                                UnsupportedColumnCheckReference(self, check_path, _CUSTOM_SQL_NEEDS_STRING)
-                            )
+                        refs_by_schema[schema_name].append(
+                            UnsupportedColumnCheckReference(self, check_path, _CUSTOM_SQL_UNSUPPORTED)
+                        )
                     else:
                         col_cls = COLUMN_CHECK_TYPES.get(check_type)
                         if col_cls is None:
