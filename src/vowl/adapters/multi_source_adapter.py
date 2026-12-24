@@ -267,6 +267,7 @@ class MultiSourceAdapter(BaseAdapter):
         Returns:
             Combined list of CheckResult objects from all schemas.
         """
+        from ..contracts.check_reference_text import TextCheckReference
         from ..contracts.check_reference_unsupported import UnsupportedCheckReference
         from ..executors.base import CheckResult
         from .pooled_adapter import PooledAdapter
@@ -285,6 +286,9 @@ class MultiSourceAdapter(BaseAdapter):
             single_table_refs: list[CheckReference] = []
 
             for check_ref in check_refs:
+                if isinstance(check_ref, TextCheckReference):
+                    early_results.append(check_ref.build_text_result())
+                    continue
                 if isinstance(check_ref, UnsupportedCheckReference):
                     early_results.append(
                         CheckResult(
