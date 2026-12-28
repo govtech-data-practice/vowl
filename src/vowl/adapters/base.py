@@ -180,8 +180,13 @@ class BaseAdapter(ABC):  # noqa: B024
         refs_by_type: dict[str, list[CheckReference]] = defaultdict(list)
         for check_ref in check_refs:
             # Unsupported refs produce ERROR results immediately
+            from vowl.contracts.check_reference_text import TextCheckReference
             from vowl.contracts.check_reference_unsupported import UnsupportedCheckReference
 
+            # Text checks are descriptions, so they never reach an executor
+            if isinstance(check_ref, TextCheckReference):
+                all_results.append(check_ref.build_text_result())
+                continue
             if isinstance(check_ref, UnsupportedCheckReference):
                 from vowl.executors.base import CheckResult
 

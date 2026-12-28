@@ -37,6 +37,11 @@ from .check_reference_sql import (
     SQLColumnCheckReference,
     SQLTableCheckReference,
 )
+from .check_reference_text import (
+    TextCheckReference,
+    TextColumnCheckReference,
+    TextTableCheckReference,
+)
 from .check_reference_unsupported import (
     UnsupportedCheckReference,
     UnsupportedColumnCheckReference,
@@ -76,6 +81,9 @@ __all__ = [
     "CustomCheckReference",
     "CustomColumnCheckReference",
     "CustomTableCheckReference",
+    "TextCheckReference",
+    "TextColumnCheckReference",
+    "TextTableCheckReference",
     "UnsupportedCheckReference",
     "UnsupportedColumnCheckReference",
     "UnsupportedTableCheckReference",
