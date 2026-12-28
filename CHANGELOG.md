@@ -5,7 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+This file lists minor releases (0.1.0, 0.2.0, ...). Patch releases ship nightly and are listed on [GitHub Releases](https://github.com/govtech-data-practice/vowl/releases).
+
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-18
+
+### Removed
+- **Python 3.10 is no longer supported.** It reached end of life on 2026-10-01. vowl now requires Python 3.11 or later.
+
+### Changed
+- From this release on, fixes ship in nightly patch releases (0.1.1, 0.1.2, ...) as soon as they merge. See [GitHub Releases](https://github.com/govtech-data-practice/vowl/releases) for what each patch contains.
 
 ## [0.0.7] - 2026-10-14
 
@@ -199,7 +209,8 @@ Initial public release of **vowl**.
 - `THIRD_PARTY_NOTICES` and `LICENSE_AUDIT_REPORT.md`.
 - `CONTRIBUTING.md` with development setup and release workflow.
 
-[Unreleased]: https://github.com/govtech-data-practice/vowl/compare/v0.0.7...HEAD
+[Unreleased]: https://github.com/govtech-data-practice/vowl/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/govtech-data-practice/vowl/compare/v0.0.7...v0.1.0
 [0.0.7]: https://github.com/govtech-data-practice/vowl/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/govtech-data-practice/vowl/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/govtech-data-practice/vowl/compare/v0.0.4...v0.0.5

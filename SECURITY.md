@@ -18,6 +18,13 @@ When reporting, please include:
 - **Acknowledgement:** we aim to acknowledge your report within 5 working days.
 - **Updates:** we will keep you informed as we investigate and work on a fix.
 - **Disclosure:** we follow coordinated disclosure and will agree timing with you before any public disclosure.
+- **Fix targets:** once we confirm a report, we aim to merge a fix within 2 working days for critical and high severity issues, and within 7 working days for medium.
+
+## How Fixes Are Released
+
+- A merged fix ships in the next nightly patch release at 00:00 UTC. For a critical issue, maintainers release it straight away by running the release workflow by hand.
+- Fixes that need coordinated disclosure are prepared in a private fork of a [GitHub Security Advisory](https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/collaborating-in-a-temporary-private-fork-to-resolve-a-repository-security-vulnerability), then merged and released when the advisory is published.
+- When a dependency has a vulnerability that affects users, we raise its minimum version in `pyproject.toml` to the first fixed release, so upgrading vowl upgrades the dependency too.
 
 ## Supported Versions
 
