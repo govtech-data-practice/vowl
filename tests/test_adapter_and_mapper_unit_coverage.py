@@ -11,6 +11,7 @@ from sqlglot import exp
 from vowl.adapters.base import BaseAdapter
 from vowl.adapters.ibis_adapter import IbisAdapter
 from vowl.adapters.multi_source_adapter import MultiSourceAdapter
+from vowl.contracts.check_reference_sql import SQLCheckReference
 from vowl.contracts.models import get_schema, validate_contract
 from vowl.executors.base import CheckResult
 from vowl.mapper import DataSourceMapper
@@ -29,6 +30,13 @@ class StubCheckReference:
             return name
         check_type = self._check.get("metric") or self._check.get("dimension") or "check"
         return check_type
+
+
+class StubSQLCheckReference(StubCheckReference):
+    """A stub that counts as a SQL check, so a join in its query routes as multi-table."""
+
+
+SQLCheckReference.register(StubSQLCheckReference)
 
 
 class StubAdapter(BaseAdapter):
@@ -245,7 +253,7 @@ def test_run_checks_handles_empty_schema_missing_adapter_and_multi_table_cleanup
             "missing": [StubCheckReference(query="SELECT * FROM missing", name=None)],
             "users": [
                 StubCheckReference(query="SELECT * FROM users", name="single"),
-                StubCheckReference(
+                StubSQLCheckReference(
                     query="SELECT * FROM users JOIN orders ON users.id = orders.id",
                     name="multi",
                 ),

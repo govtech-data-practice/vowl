@@ -497,7 +497,8 @@ The `validate_data` function returns a powerful `ValidationResult` object that p
 | **`get_consolidated_output_dfs(checks=None)`**                                   | Returns the failed rows grouped per table set, the frames behind the grouped failed-rows CSVs. Never downloads a table except to copy the tables of a cross-source check, so it suits large tables                       | Dict[str, DataFrame]            |
 | **`get_dq_metrics()`**                                                           | Returns the run's DQ metrics at check, dimension, schema and run level: the content of `dq_metrics.json`. See [Understanding DQ Metrics](docs/dq-metrics/understanding-metrics.md)                                       | dict                            |
 | **`export_otel(endpoint=None, signals=("metrics", "traces", "logs"))`**          | Sends the run's DQ metrics, traces and logs over OTLP. Needs `vowl[otel]`. See [Exporting to OpenTelemetry](docs/dq-metrics/otel-export.md)                                                                              | `str` (run id)                  |
-| **`.passed`** (property)                                                         | Boolean indicating if all checks passed                                                                                                                                                                                  | `True`/`False`                  |
+| **`.passed`** (property)                                                         | `True` when every check ran and passed. A check that ends in `ERROR` fails the run                                                                                                                                       | `True`/`False`                  |
+| **`.status`** (property)                                                         | The run's status: `FAILED` when any check failed, else `ERROR` when any check could not run, else `PASSED`                                                                                                               | `"PASSED"`/`"FAILED"`/`"ERROR"` |
 
 #### Row Quality
 
@@ -1094,6 +1095,20 @@ assert "sql" in executors
 ```
 
 `validate_data` accepts any `BaseAdapter` through `adapter=` or `adapters=`, including `IbisAdapter`, `PooledAdapter` and your own subclasses. A custom adapter runs its checks through the executors it registers. A cross-table check runs in the database only if `is_compatible_with` says the adapters can share a query. The default returns `False`, so vowl copies the tables to a local DuckDB, which needs `export_table_as_arrow`. When the tables in such a join have different filter conditions, the adapter also needs `with_filter_conditions`, or vowl copies the tables.
+
+A `type: custom` check runs on the executor registered under its `engine`:
+
+- `engine: sql` is not supported and ends as `ERROR`. Use `type: sql` with a `query` and a threshold instead.
+- `sql` is a reserved dispatch key. To run SQL on another engine, use another engine name, such as `engine: spark-sql`, and register an executor for it.
+- A custom executor is responsible for its own security checks. Subclassing the built-in SQL executor keeps them.
+- Executors set on `PooledAdapter` or `MultiSourceAdapter` reach the adapters they wrap. On `MultiSourceAdapter`, merge with `get_executors()` so the wrapper keeps its `sql` executor:
+
+```python
+from vowl.adapters import MultiSourceAdapter
+
+multi = MultiSourceAdapter({"orders": IbisAdapter(con), "customers": IbisAdapter(con)})
+multi.set_executors({**multi.get_executors(), "xxx": CustomEngineExecutor})
+```
 
 ### Loading Contracts from Remote Sources (Git/S3)
 

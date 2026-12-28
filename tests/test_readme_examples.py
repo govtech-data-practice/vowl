@@ -678,6 +678,24 @@ class TestCustomAdaptersExecutors:
         assert "sql" in executors
         assert executors["sql"] == IbisSQLExecutor
 
+    def test_multi_source_set_executors(self):
+        import ibis
+
+        from vowl.adapters import IbisAdapter, MultiSourceAdapter
+        from vowl.executors import BaseExecutor
+        from vowl.executors.multi_source_sql_executor import MultiSourceSQLExecutor
+
+        class CustomEngineExecutor(BaseExecutor): ...
+
+        con = ibis.duckdb.connect()
+        multi = MultiSourceAdapter({"orders": IbisAdapter(con), "customers": IbisAdapter(con)})
+        multi.set_executors({**multi.get_executors(), "xxx": CustomEngineExecutor})
+
+        assert multi.get_executors()["sql"] is MultiSourceSQLExecutor
+        for child in multi.adapters.values():
+            assert child.get_executors()["xxx"] is CustomEngineExecutor
+            assert child.get_executors()["sql"] is not MultiSourceSQLExecutor
+
 
 # ============================================================================
 # 10. ValidationResult API
