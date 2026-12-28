@@ -981,12 +981,13 @@ def test_error_check_logs_at_error_severity(errored_result):
 
 
 def test_root_span_is_error_when_a_check_errors(errored_result):
-    """``result.passed`` ignores ERROR checks, but the root span must not."""
+    """An ERROR check fails the run and marks the root span as an error."""
     from opentelemetry.trace import StatusCode
 
     from vowl.otel._traces import TraceEmitter
 
-    assert errored_result.passed  # no FAILED checks, so the public flag stays True
+    assert errored_result.passed is False
+    assert errored_result.status == "ERROR"
     provider, exporter = _tracer_provider()
     TraceEmitter(provider, namespace="vowl", sample_rows_by_check={}).emit(errored_result)
     spans = exporter.get_finished_spans()
