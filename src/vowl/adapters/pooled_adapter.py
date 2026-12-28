@@ -57,6 +57,9 @@ class PooledAdapter(BaseAdapter):
         self._max_concurrency = max(1, max_concurrency)
         self._pool: queue.Queue[BaseAdapter] = queue.Queue()
         self._all_instances: list[BaseAdapter] = []
+        # Each instance's own executors from its factory, keyed by id(instance).
+        # The pool's executors are layered on top of these.
+        self._instance_executor_bases: dict[int, dict[str, type[BaseExecutor]]] = {}
         self._lock = threading.Lock()
 
     @property
@@ -78,10 +81,26 @@ class PooledAdapter(BaseAdapter):
             for adapter in self._all_instances:
                 setattr(adapter, name, value)
 
+    def set_executors(self, executors: dict[str, type[BaseExecutor]]) -> None:
+        """Replace the pool's executors and layer them onto every pooled instance.
+
+        Each instance keeps its own executors (for example its ``sql``
+        executor) unless the pool registers one under the same engine name.
+        Calling this again replaces the pool's layer instead of adding to it.
+        """
+        super().set_executors(executors)
+        with self._lock:
+            for adapter in self._all_instances:
+                base = self._instance_executor_bases.get(id(adapter), {})
+                adapter.set_executors({**base, **executors})
+
     def _create_adapter(self) -> BaseAdapter:
         adapter = self._factory()
         adapter.max_failed_rows = self.max_failed_rows
         adapter.use_try_cast = self.use_try_cast
+        base = adapter.get_executors()
+        self._instance_executor_bases[id(adapter)] = base
+        adapter.set_executors({**base, **self.get_executors()})
         self._all_instances.append(adapter)
         return adapter
 
@@ -218,6 +237,7 @@ class PooledAdapter(BaseAdapter):
             if hasattr(adapter, "cleanup"):
                 adapter.cleanup()
         self._all_instances.clear()
+        self._instance_executor_bases.clear()
         while not self._pool.empty():
             try:
                 self._pool.get_nowait()

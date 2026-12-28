@@ -19,7 +19,7 @@ from .base import BaseAdapter
 
 if TYPE_CHECKING:
     from ..contracts.check_reference import CheckReference
-    from ..executors.base import CheckResult
+    from ..executors.base import BaseExecutor, CheckResult
 
 
 class MultiSourceAdapter(BaseAdapter):
@@ -89,6 +89,10 @@ class MultiSourceAdapter(BaseAdapter):
             else:
                 seen_ids[adapter_id] = schema_name
 
+        # Each child's own executors, keyed by id(child), recorded the first
+        # time set_executors() passes executors down to it.
+        self._child_executor_bases: dict[int, dict[str, type[BaseExecutor]]] = {}
+
         if shared_schemas:
             all_schemas = list(self._adapters.keys())
             warnings.warn(
@@ -97,6 +101,25 @@ class MultiSourceAdapter(BaseAdapter):
                 UserWarning,
                 stacklevel=2,
             )
+
+    def set_executors(self, executors: dict[str, type[BaseExecutor]]) -> None:
+        """Replace this adapter's executors and pass custom ones to the child adapters.
+
+        Single-table checks, including every custom check, run on the child
+        adapters, so executors for custom engines are layered onto each
+        child's own executors. ``sql`` is never passed down: this adapter's
+        ``sql`` executor handles joins and would replace each child's own.
+        Merge with ``get_executors()`` to keep it.
+        """
+        super().set_executors(executors)
+        passed_down = {engine: cls for engine, cls in executors.items() if engine != "sql"}
+        seen: set[int] = set()
+        for child in self._adapters.values():
+            if id(child) in seen:
+                continue
+            seen.add(id(child))
+            base = self._child_executor_bases.setdefault(id(child), child.get_executors())
+            child.set_executors({**base, **passed_down})
 
     def _detect_tables_in_query(self, query: str) -> set[str]:
         """
@@ -119,12 +142,21 @@ class MultiSourceAdapter(BaseAdapter):
         """
         Determine if a check involves multiple tables.
 
+        Only SQL check references qualify. A custom check that happens to
+        have a ``query`` field runs on its own engine, not on the SQL
+        executor that handles joins.
+
         Args:
             check_ref: A CheckReference to analyze
 
         Returns:
-            True if the check's query references multiple tables
+            True if the check is a SQL check whose query references multiple tables
         """
+        from ..contracts.check_reference_sql import SQLCheckReference
+
+        if not isinstance(check_ref, SQLCheckReference):
+            return False
+
         check = check_ref.get_check()
         query = check.get("query")
         if not query:
